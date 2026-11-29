@@ -240,6 +240,33 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
+  ; Optional hook: extensions\on_save.ps1 after a tab is saved to disk.
+  ; </summary>
+  ; <param name="path">Saved file path.</param>
+  Procedure Ide_Extensions_OnSave(path.s)
+    Protected hook.s, prog.i, line.s
+    If path = "" Or Ide_Runner_IsBusy()
+      ProcedureReturn
+    EndIf
+    hook = Ide_Extensions_Folder() + "on_save.ps1"
+    If FileSize(hook) < 0
+      ProcedureReturn
+    EndIf
+    SetEnvironmentVariable("VYRN_IDE_SAVED_FILE", path)
+    Ide_Dev_SetExtensionEnv()
+    prog = RunProgram("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    If prog
+      While AvailableProgramOutput(prog)
+        line = ReadProgramString(prog)
+        If line <> ""
+          Ide_Ui_OutputAppend(Trim(line))
+        EndIf
+      Wend
+      CloseProgram(prog)
+    EndIf
+  EndProcedure
+
+  ; <summary>
   ; Optional hook: extensions\on_run_finish.ps1 after each F5 completes.
   ; </summary>
   ; <param name="ok">integer</param>

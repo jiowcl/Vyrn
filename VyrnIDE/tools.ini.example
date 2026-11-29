@@ -1,4 +1,5 @@
 # Custom IDE tools - copy beside VyrnIDE.exe as tools.ini (Tools -> Automation -> custom slots)
+# Only the first four [tool:...] sections load (#Ide_CustomMax). Extra recipes: ide/extensions/*.ps1.example
 # Tokens: {file}  active script path (empty when untitled)
 #         {dir}   directory of {file}
 # See docs/Ide.md
@@ -11,6 +12,18 @@ command=explorer.exe "{dir}"
 label=Reveal script in Explorer
 command=explorer.exe /select,"{file}"
 
-[tool:OpenIdeRoot]
-label=Open repo root (VYRN_IDE_ROOT)
-command=cmd.exe /c if defined VYRN_IDE_ROOT explorer "%VYRN_IDE_ROOT%"
+[tool:GitStatus]
+label=Git status (repo root)
+command=cmd.exe /c if defined VYRN_IDE_ROOT (cd /d "%VYRN_IDE_ROOT%" && git status -sb)
+
+[tool:GitDiffFile]
+label=Git diff (current file)
+command=cmd.exe /c if defined VYRN_IDE_ROOT if exist "{file}" (cd /d "%VYRN_IDE_ROOT%" && git diff -- "{file}")
+
+# --- not loaded unless you drop one of the four above ---
+# [tool:OpenIdeRoot]
+# label=Open repo root (VYRN_IDE_ROOT)
+# command=cmd.exe /c if defined VYRN_IDE_ROOT explorer "%VYRN_IDE_ROOT%"
+# [tool:OpenDocs]
+# label=Open docs folder
+# command=cmd.exe /c if defined VYRN_IDE_ROOT explorer "%VYRN_IDE_ROOT%\docs"

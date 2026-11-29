@@ -215,7 +215,11 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   Declare Ide_Editor_ResizeEditors()
   Declare Ide_Editor_SyncActive()
   Declare Ide_Editor_UpdateTitle()
+  Declare Ide_Editor_RefreshAllTabs()
   Declare Ide_Editor_UpdateCaretStatus()
+  Declare.i Ide_Git_IsPathDirty(fullPath.s)
+  Declare Ide_Extensions_OnSave(path.s)
+  Declare Ide_Git_RequestRefresh(showOutput.i)
   Declare Ide_Welcome_ApplyToActiveIfEmpty()
   Declare Ide_Nav_OutlineRefresh()
   Declare Ide_AutoSave_Touch()
@@ -229,6 +233,8 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   Declare Ide_EditorAssist_ApplyTabWidth(g.i)
   Declare Ide_EditorAssist_BraceHighlight(g.i)
   Declare Ide_LiveCheck_Schedule(path.s)
+  Declare Ide_Git_OnWorkspaceChanged()
+  Declare Ide_GitPanel_Refresh()
 
   ; <summary>
   ; Index of the selected tab in #GAD_TABS.
@@ -320,6 +326,10 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     
     If ScintillaSendMessage(Ide_Tabs(idx)\gadget, #SCI_GETMODIFY)
       name = "*" + name
+    ElseIf Ide_GitTabMark And Ide_GitEnable And Ide_Tabs(idx)\path <> ""
+      If Ide_Git_IsPathDirty(Ide_Tabs(idx)\path)
+        name = "*" + name
+      EndIf
     EndIf
     
     ProcedureReturn name
@@ -335,6 +345,17 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     EndIf
     
     SetGadgetItemText(#GAD_TABS, idx, Ide_Editor_TabCaption(idx))
+  EndProcedure
+
+  ; <summary>
+  ; Refresh every tab caption (e.g. after git porcelain refresh).
+  ; </summary>
+  Procedure Ide_Editor_RefreshAllTabs()
+    Protected i.i
+    For i = 0 To Ide_TabCount - 1
+      Ide_Editor_RefreshTab(i)
+    Next
+    Ide_Editor_UpdateTitle()
   EndProcedure
 
   ; <summary>
@@ -359,6 +380,10 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
       
       If ScintillaSendMessage(Ide_Tabs(idx)\gadget, #SCI_GETMODIFY)
         title = "* " + title
+      ElseIf Ide_GitTabMark And Ide_GitEnable And Ide_Tabs(idx)\path <> ""
+        If Ide_Git_IsPathDirty(Ide_Tabs(idx)\path)
+          title = "* " + title
+        EndIf
       EndIf
     EndIf
     
@@ -451,7 +476,11 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     EndIf
     For i = 0 To Ide_TabCount - 1
       If IsGadget(Ide_Tabs(i)\gadget)
-        ResizeGadget(Ide_Tabs(i)\gadget, 0, 0, innerW, innerH)
+        If Ide_Ui_HorizSplitDragging() Or Ide_Project_WidthDragging()
+          Ide_Ui_ResizeGadgetNoCopy(Ide_Tabs(i)\gadget, 0, 0, innerW, innerH)
+        Else
+          ResizeGadget(Ide_Tabs(i)\gadget, 0, 0, innerW, innerH)
+        EndIf
       EndIf
     Next
     If Ide_Ui_HorizSplitDragging()
@@ -561,6 +590,15 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     EndIf
     SetMenuItemState(#MENU_MAIN, #MNU_FIND_PANEL, Ide_FindVisible)
     SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_VYRN_ONLY, Ide_ProjectVyrnOnly)
+    SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_GIT_CHANGED, Ide_ProjectGitChangedOnly)
+    SetMenuItemState(#MENU_MAIN, #MNU_GIT_CHANGES_PANEL, Ide_GitPanelVisible)
+    SetMenuItemState(#MENU_MAIN, #MNU_GIT_PANEL_SCRIPTS, Ide_GitPanelScriptsOnly)
+    If Ide_GitPanelVisible
+      Ide_GitPanel_Refresh()
+    EndIf
+    If Ide_ProjectRoot <> ""
+      Ide_Git_OnWorkspaceChanged()
+    EndIf
   EndProcedure
 
   ; <summary>
@@ -1085,6 +1123,12 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     SetGadgetState(#GAD_TABS, idx)
     Ide_Editor_SyncActive()
     Ide_Editor_MruPush(path)
+    Ide_Editor_RefreshTab(idx)
+    Ide_Editor_UpdateTitle()
+    Ide_Extensions_OnSave(path)
+    If Ide_GitEnable
+      Ide_Git_RequestRefresh(#False)
+    EndIf
     
     ProcedureReturn #True
   EndProcedure

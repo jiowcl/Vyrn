@@ -274,6 +274,24 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
         Ide_Ui_ToggleFindBar()
       Case #MNU_PROJECT_VYRN_ONLY
         Ide_Project_ToggleVyrnFilter()
+      Case #MNU_PROJECT_GIT_CHANGED
+        Ide_Project_ToggleGitChangedFilter()
+      Case #MNU_GIT_STATUS
+        Ide_Git_MenuStatus()
+      Case #MNU_GIT_OPEN_REPO
+        Ide_Git_OpenRepoRoot()
+      Case #MNU_GIT_COPY_SCRIPTS
+        Ide_Git_CopyDirtyVyrn()
+      Case #MNU_GIT_ADD_CURRENT
+        Ide_Git_AddCurrentFile()
+      Case #MNU_GIT_CHANGES_PANEL
+        Ide_Git_TogglePanel()
+      Case #MNU_GIT_PANEL_SCRIPTS
+        Ide_Git_TogglePanelScriptFilter()
+      Case #MNU_GIT_PANEL_REFRESH
+        Ide_Git_RequestRefresh(#True)
+      Case #POP_GIT_OPEN, #POP_GIT_DIFF_CODE, #POP_GIT_DIFF_TOOL, #POP_GIT_DIFF_OUT, #POP_GIT_REFRESH, #POP_GIT_COPY
+        Ide_Git_HandlePopup(menuId)
       Case #MNU_OPEN_SETTINGS
         Ide_Dev_OpenSettings()
       Case #MNU_OPEN_CONFIG_FOLDER
@@ -376,6 +394,8 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
           Ide_Samples_OpenIndex(menuId - #MNU_SAMPLE_0)
         ElseIf menuId >= #MNU_EXT_0 And menuId <= #MNU_EXT_7
           Ide_Extensions_RunIndex(menuId - #MNU_EXT_0)
+        ElseIf menuId >= #POP_GIT_OPEN And menuId <= #POP_GIT_COPY
+          Ide_Git_HandlePopup(menuId)
         ElseIf menuId >= #MNU_MRU_0 And menuId <= #MNU_MRU_9
           If Ide_Runner_IsBusy() = #False
             Ide_Editor_OpenMru(menuId - #MNU_MRU_0)

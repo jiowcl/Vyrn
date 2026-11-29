@@ -13,6 +13,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Editor_ResizeEditors()
   Declare Ide_Editor_SavePrefs()
   Declare Ide_Editor_UpdateCaretStatus()
+  Declare.s Ide_Git_StatusSuffix()
   Declare Ide_Editor_RefreshMruMenu()
   Declare Ide_Ui_OutputInitUnicode()
   Declare Ide_Ui_ApplyListColumnLabels()
@@ -23,6 +24,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Project_BeginWidthDrag()
   Declare Ide_Project_WidthDragTo(clientX.i)
   Declare Ide_Project_ListSetRedraw(enableRedraw.i)
+  Declare Ide_Project_SideListsSetRedraw(enableRedraw.i)
   Declare.i Ide_Project_PointerOnWidthSplit()
   Declare.i Ide_Project_WidthDragging()
   Declare Ide_Ui_PaintSplitV(h.i)
@@ -51,6 +53,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Ui_OnSizeWindow()
   Declare Ide_Ui_Layout()
   Declare Ide_Ui_GadgetSetRedraw(gadget.i, enableRedraw.i)
+  Declare Ide_Ui_ResizeGadgetNoCopy(gadget.i, x.i, y.i, w.i, h.i)
+  Declare.i Ide_Ui_HighDpiClient()
   Declare.i Ide_Ui_ClampPanelAboveStatus(yBase.i, ww.i, panelH.i, statusTop.i)
   Declare Ide_Project_MruRefreshMenu()
   Declare Ide_Editor_UpdateTitle()
@@ -106,6 +110,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #GAD_STATUS_FRAME
     #GAD_ERRLIST
     #GAD_SPLIT_ERR
+    #GAD_GITCHANGES
     #GAD_REPL_INPUT
     #GAD_REPL_RUN
     #GAD_OUTPUT
@@ -148,6 +153,16 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #POP_STATUS_SHIP_COPY
     #POP_STATUS_SHIP_COPY_CMD
     #POP_STATUS_SYNC
+  EndEnumeration
+
+  Enumeration 575
+    #POP_GIT = 575
+    #POP_GIT_OPEN
+    #POP_GIT_DIFF_CODE
+    #POP_GIT_DIFF_TOOL
+    #POP_GIT_DIFF_OUT
+    #POP_GIT_REFRESH
+    #POP_GIT_COPY
   EndEnumeration
 
   Enumeration 570
@@ -298,6 +313,14 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #MNU_SAMPLE_23
     #MNU_FIND_PANEL
     #MNU_PROJECT_VYRN_ONLY
+    #MNU_PROJECT_GIT_CHANGED
+    #MNU_GIT_STATUS
+    #MNU_GIT_OPEN_REPO
+    #MNU_GIT_COPY_SCRIPTS
+    #MNU_GIT_CHANGES_PANEL
+    #MNU_GIT_PANEL_SCRIPTS
+    #MNU_GIT_PANEL_REFRESH
+    #MNU_GIT_ADD_CURRENT
     #MNU_OPEN_SETTINGS
     #MNU_OPEN_EXT_FOLDER
     #MNU_OPEN_LAST_SHIP
@@ -334,6 +357,10 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   #Ide_RDW_ERASE = 4
   #Ide_RDW_ALLCHILDREN = $80
   #Ide_RDW_UPDATENOW = $100
+  #Ide_RDW_FRAME = $400
+  #Ide_SWP_NOZORDER = 4
+  #Ide_SWP_NOACTIVATE = $10
+  #Ide_SWP_NOCOPYBITS = $100
   Structure Ide_Rect
     left.l
     top.l
@@ -384,7 +411,11 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   #Ide_MinErrPanelH = 56
   #Ide_MaxErrPanelH = 360
   #Ide_SplitErrH = 4
+  #Ide_MinGitPanelH = 72
+  #Ide_MaxGitPanelH = 280
+  #Ide_DefaultGitPanelH = 120
   Global Ide_ErrPanelH.i = #Ide_DefaultErrPanelH
+  Global Ide_GitPanelH.i = #Ide_DefaultGitPanelH
   Global Ide_ErrSplitDragging.i = #False
   Global Ide_ErrSplitAnchorY.i = 0
   Global Ide_ErrSplitAnchorPanelH.i = 0
@@ -402,6 +433,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Global Ide_PrefWinY.i = -1
   Global Ide_LastLayoutW.i = 0
   Global Ide_LastLayoutH.i = 0
+  Global Ide_Ui_CachedDpi.i = 0
+  Global Ide_Ui_CachedProcDpi.i = -1
 
   #Ide_ToolbarH = 36
   #Ide_FindH = 30
@@ -424,6 +457,15 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Global Ide_FindVisible.i = #False
   Global Ide_FindBarPinned.i = #False
   Global Ide_ProjectVyrnOnly.i = #False
+  Global Ide_ProjectGitChangedOnly.i = #False
+  Global Ide_GitEnable.i = 1
+  Global Ide_GitExe.s = ""
+  Global Ide_GitPanelVisible.i = #False
+  Global Ide_GitPanelScriptsOnly.i = #False
+  Global Ide_GitShipDirtyWarn.i = #True
+  Global Ide_GitDiffMode.s = "code"
+  Global Ide_GitTabMark.i = 1
+  Global Ide_GitPopupRow.i = -1
   Global Ide_Theme_Dark.i = #False
   Global Ide_EditorW.i = 100
   Global Ide_EditorH.i = 100
@@ -533,9 +575,17 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     Ide_Ui_RefreshThemeMenuLabel()
     SetMenuItemText(#MENU_MAIN, #MNU_FIND_PANEL, Ide_I18n_Pick("Find Bar", "mnu.find_panel"))
     SetMenuItemText(#MENU_MAIN, #MNU_PROJECT_VYRN_ONLY, Ide_I18n_Pick("Project: .vyrn only", "mnu.project_vyrn_only"))
+    SetMenuItemText(#MENU_MAIN, #MNU_PROJECT_GIT_CHANGED, Ide_I18n_Pick("Project: changed scripts only", "mnu.project_git_changed"))
     SetMenuItemText(#MENU_MAIN, #MNU_PROJECT_PANEL, Ide_I18n_Pick("Project Panel", "mnu.project_panel"))
+    SetMenuItemText(#MENU_MAIN, #MNU_GIT_STATUS, Ide_I18n_Pick("Git Status", "mnu.git_status"))
+    SetMenuItemText(#MENU_MAIN, #MNU_GIT_OPEN_REPO, Ide_I18n_Pick("Open git repo root", "mnu.git_open_repo"))
+    SetMenuItemText(#MENU_MAIN, #MNU_GIT_COPY_SCRIPTS, Ide_I18n_Pick("Copy changed .vyrn paths", "mnu.git_copy_scripts"))
     SetMenuItemText(#MENU_MAIN, #MNU_OUTLINE_PANEL, Ide_I18n_Pick("Symbol Outline", "mnu.outline_panel"))
     SetMenuItemText(#MENU_MAIN, #MNU_ERRORS_PANEL, Ide_I18n_Pick("Error List", "mnu.errors_panel"))
+    SetMenuItemText(#MENU_MAIN, #MNU_GIT_CHANGES_PANEL, Ide_I18n_Pick("Git changes", "mnu.git_changes_panel"))
+    SetMenuItemText(#MENU_MAIN, #MNU_GIT_PANEL_SCRIPTS, Ide_I18n_Pick("Git panel: scripts only", "mnu.git_panel_scripts"))
+    SetMenuItemText(#MENU_MAIN, #MNU_GIT_PANEL_REFRESH, Ide_I18n_Pick("Refresh Git changes", "mnu.git_panel_refresh"))
+    SetMenuItemText(#MENU_MAIN, #MNU_GIT_ADD_CURRENT, Ide_I18n_Pick("Git add current file", "mnu.git_add_current"))
     SetMenuItemText(#MENU_MAIN, #MNU_ERRORS_HINTS, Ide_I18n_Pick("Show lint hints in error list", "mnu.err_hints"))
     SetMenuItemText(#MENU_MAIN, #MNU_GOTO_LIGHT, Ide_I18n_Pick("Go to definition (light)" + Chr(9) + "Ctrl+F12", "mnu.goto_light"))
     SetMenuItemText(#MENU_MAIN, #MNU_ERRORS_FILTER_CODE, Ide_I18n_Pick("Filter errors by code...", "mnu.err_filter_code"))
@@ -583,6 +633,9 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     SetMenuItemState(#MENU_MAIN, #MNU_REPL_PANEL, Ide_ReplVisible)
     SetMenuItemState(#MENU_MAIN, #MNU_FIND_PANEL, Ide_FindVisible)
     SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_VYRN_ONLY, Ide_ProjectVyrnOnly)
+    SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_GIT_CHANGED, Ide_ProjectGitChangedOnly)
+    SetMenuItemState(#MENU_MAIN, #MNU_GIT_CHANGES_PANEL, Ide_GitPanelVisible)
+    SetMenuItemState(#MENU_MAIN, #MNU_GIT_PANEL_SCRIPTS, Ide_GitPanelScriptsOnly)
     SetMenuItemState(#MENU_MAIN, #MNU_ERRORS_HINTS, Ide_ErrShowHints)
     Ide_Samples_RefreshMenuLabels()
     Ide_Extensions_RefreshMenuLabels()
@@ -700,8 +753,12 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     MenuBar()
     MenuItem(#MNU_PROJECT_PANEL, "Project Panel")
     MenuItem(#MNU_PROJECT_VYRN_ONLY, "Project: .vyrn only")
+    MenuItem(#MNU_PROJECT_GIT_CHANGED, "Project: changed scripts only")
     MenuItem(#MNU_OUTLINE_PANEL, "Symbol Outline")
     MenuItem(#MNU_ERRORS_PANEL, "Error List")
+    MenuItem(#MNU_GIT_CHANGES_PANEL, "Git changes")
+    MenuItem(#MNU_GIT_PANEL_SCRIPTS, "Git panel: scripts only")
+    MenuItem(#MNU_GIT_PANEL_REFRESH, "Refresh Git changes")
     MenuItem(#MNU_ERRORS_HINTS, "Show lint hints in error list")
     MenuBar()
     MenuItem(#MNU_ERRORS_FILTER_CODE, "Filter errors by code...")
@@ -796,6 +853,11 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     MenuItem(#MNU_OPEN_LAST_SHIP, "Open last ship output")
     MenuItem(#MNU_COPY_SHIP_CMD, "Copy last ship command")
     MenuItem(#MNU_DUMP_BYTECODE, "Dump bytecode (CLI --dump)")
+    MenuBar()
+    MenuItem(#MNU_GIT_STATUS, "Git Status")
+    MenuItem(#MNU_GIT_OPEN_REPO, "Open git repo root")
+    MenuItem(#MNU_GIT_COPY_SCRIPTS, "Copy changed .vyrn paths")
+    MenuItem(#MNU_GIT_ADD_CURRENT, "Git add current file")
     CloseSubMenu()
     MenuTitle("Help")
     MenuItem(#MNU_SHORTCUTS, "Keyboard Shortcuts")
@@ -807,6 +869,34 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; <summary>
   ; Project List right-click menu (separate from #MENU_MAIN).
   ; </summary>
+  Procedure Ide_Ui_CreateGitPopup()
+    If CreatePopupMenu(#POP_GIT) = 0
+      ProcedureReturn
+    EndIf
+    MenuItem(#POP_GIT_OPEN, "Open")
+    MenuBar()
+    MenuItem(#POP_GIT_DIFF_CODE, "Open in VS Code (diff)")
+    MenuItem(#POP_GIT_DIFF_TOOL, "git difftool")
+    MenuItem(#POP_GIT_DIFF_OUT, "Show diff in output")
+    MenuBar()
+    MenuItem(#POP_GIT_REFRESH, "Refresh")
+    MenuItem(#POP_GIT_COPY, "Copy path")
+    Ide_Ui_ApplyPopupLabels()
+  EndProcedure
+
+  Procedure Ide_Ui_GitPopupShow()
+    If IsMenu(#POP_GIT) = #False
+      ProcedureReturn
+    EndIf
+    If IsGadget(#GAD_GITCHANGES)
+      Ide_GitPopupRow = GetGadgetState(#GAD_GITCHANGES)
+    Else
+      Ide_GitPopupRow = -1
+    EndIf
+    ; Panel child: parent must be the IDE window or #PB_Event_Menu may not reach the main loop.
+    DisplayPopupMenu(#POP_GIT, WindowID(#WIN_IDE))
+  EndProcedure
+
   Procedure Ide_Ui_CreateErrorsPopup()
     If CreatePopupMenu(#POP_ERRORS) = 0
       ProcedureReturn
@@ -881,6 +971,14 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       SetMenuItemText(#POP_STATUS, #POP_STATUS_SHIP_COPY, Ide_I18n_Pick("Copy ship path", "pop.ship_copy"))
       SetMenuItemText(#POP_STATUS, #POP_STATUS_SHIP_COPY_CMD, Ide_I18n_Pick("Copy ship PowerShell command", "pop.ship_copy_cmd"))
       SetMenuItemText(#POP_STATUS, #POP_STATUS_SYNC, Ide_I18n_Pick("Sync runtime DLL", "pop.sync"))
+    EndIf
+    If IsMenu(#POP_GIT)
+      SetMenuItemText(#POP_GIT, #POP_GIT_OPEN, Ide_I18n_Pick("Open", "pop.proj_open"))
+      SetMenuItemText(#POP_GIT, #POP_GIT_DIFF_CODE, Ide_I18n_Pick("Open in VS Code (diff)", "pop.git_diff_code"))
+      SetMenuItemText(#POP_GIT, #POP_GIT_DIFF_TOOL, Ide_I18n_Pick("git difftool", "pop.git_diff_tool"))
+      SetMenuItemText(#POP_GIT, #POP_GIT_DIFF_OUT, Ide_I18n_Pick("Show diff in output", "pop.git_diff_out"))
+      SetMenuItemText(#POP_GIT, #POP_GIT_REFRESH, Ide_I18n_Pick("Refresh", "pop.git_refresh"))
+      SetMenuItemText(#POP_GIT, #POP_GIT_COPY, Ide_I18n_Pick("Copy Path", "pop.proj_copy"))
     EndIf
     If IsMenu(#POP_ERRORS)
       SetMenuItemText(#POP_ERRORS, #POP_ERR_COPY_LOC, Ide_I18n_Pick("Copy location (path:line:col)", "pop.err_copy_loc"))
@@ -962,6 +1060,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     EndIf
     Ide_LastLayoutW = WindowWidth(#WIN_IDE)
     Ide_LastLayoutH = Ide_Ui_ClientHeight()
+    Ide_Ui_CachedDpi = 0
+    Ide_Ui_CachedProcDpi = -1
   EndProcedure
 
   ; <summary>
@@ -977,10 +1077,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       If IsGadget(#GAD_SPLIT)
         HideGadget(#GAD_SPLIT, #False)
       EndIf
-      Ide_Project_ListSetRedraw(#True)
-      If IsGadget(#GAD_OUTLINE)
-        Ide_Ui_GadgetSetRedraw(#GAD_OUTLINE, #True)
-      EndIf
+      Ide_Project_SideListsSetRedraw(#True)
     EndIf
     Ide_Ui_SetMainRedraw(#True)
     ww = WindowWidth(#WIN_IDE)
@@ -1409,6 +1506,39 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
+  ; Full client-band repaint while a splitter moves (DPI-aware / modern-theme builds).
+  ; </summary>
+  ; <param name="y0">integer</param>
+  ; <param name="y1">integer</param>
+  Procedure Ide_Ui_RedrawClientBandSplit(y0.i, y1.i)
+    Protected rc.Ide_Rect, ww.i, hwnd.i, u32.i, fn.i, flags.i
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      If IsWindow(#WIN_IDE) = 0
+        ProcedureReturn
+      EndIf
+      ww = WindowWidth(#WIN_IDE)
+      If y1 <= y0
+        y1 = y0 + 40
+      EndIf
+      hwnd = WindowID(#WIN_IDE)
+      rc\left = 0
+      rc\top = y0
+      rc\right = ww
+      rc\bottom = y1
+      u32 = OpenLibrary(#PB_Any, "user32.dll")
+      If u32 = 0
+        ProcedureReturn
+      EndIf
+      fn = GetFunction(u32, "RedrawWindow")
+      flags = #Ide_RDW_INVALIDATE | #Ide_RDW_ERASE | #Ide_RDW_FRAME | #Ide_RDW_ALLCHILDREN | #Ide_RDW_UPDATENOW
+      If fn
+        CallFunctionFast(fn, hwnd, @rc, 0, flags)
+      EndIf
+      CloseLibrary(u32)
+    CompilerEndIf
+  EndProcedure
+
+  ; <summary>
   ; Synchronously repaint a client rectangle (for localized split-drag erasing).
   ; </summary>
   ; <param name="x0">integer</param>
@@ -1521,10 +1651,123 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     CompilerEndIf
   EndProcedure
 
+
   ; <summary>
-  ; Suppress repaints on a gadget HWND while splitters move (Windows).
+  ; #True when the main IDE HWND is DPI-scaled (> 96 DPI).
   ; </summary>
-  ; <param name="gadget">#PB_Any gadget index</param>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Ui_HighDpiClient()
+    Protected hwnd.i, u32.i, fn.i, dpi.i
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      If Ide_Ui_CachedDpi > 0
+        ProcedureReturn Bool(Ide_Ui_CachedDpi > 96)
+      EndIf
+      If IsWindow(#WIN_IDE) = 0
+        ProcedureReturn #False
+      EndIf
+      hwnd = WindowID(#WIN_IDE)
+      dpi = 96
+      u32 = OpenLibrary(#PB_Any, "user32.dll")
+      If u32
+        fn = GetFunction(u32, "GetDpiForWindow")
+        If fn
+          dpi = CallFunctionFast(fn, hwnd)
+        EndIf
+        CloseLibrary(u32)
+      EndIf
+      If dpi < 1
+        dpi = 96
+      EndIf
+      Ide_Ui_CachedDpi = dpi
+      ProcedureReturn Bool(dpi > 96)
+    CompilerEndIf
+    ProcedureReturn #False
+  EndProcedure
+
+  ; <summary>
+  ; #True when the process is system or per-monitor DPI aware (PB DPIAware manifest).
+  ; </summary>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Ui_ProcessDpiAware()
+    Protected s32.i, k32.i, fnG.i, fnP.i, hProc.i, aware.i, hres.i
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      If Ide_Ui_CachedProcDpi >= 0
+        ProcedureReturn Ide_Ui_CachedProcDpi
+      EndIf
+      aware = 0
+      hres = 0
+      k32 = OpenLibrary(#PB_Any, "kernel32.dll")
+      If k32
+        fnG = GetFunction(k32, "GetCurrentProcess")
+        If fnG
+          hProc = CallFunctionFast(fnG)
+          s32 = OpenLibrary(#PB_Any, "Shcore.dll")
+          If s32
+            fnP = GetFunction(s32, "GetProcessDpiAwareness")
+            If fnP
+              hres = CallFunctionFast(fnP, hProc, @aware)
+            EndIf
+            CloseLibrary(s32)
+          EndIf
+        EndIf
+        CloseLibrary(k32)
+      EndIf
+      If hres = 0 And aware > 0
+        Ide_Ui_CachedProcDpi = #True
+      ElseIf hres = 0 And aware = 0
+        Ide_Ui_CachedProcDpi = #False
+      Else
+        ; API missing or failed  -  fall back to window DPI (covers scaled display only).
+        Ide_Ui_CachedProcDpi = Ide_Ui_HighDpiClient()
+      EndIf
+      ProcedureReturn Ide_Ui_CachedProcDpi
+    CompilerEndIf
+    ProcedureReturn #False
+  EndProcedure
+
+  ; <summary>
+  ; Aggressive repaint path for horizontal split drags (DPI aware and/or scaled display).
+  ; </summary>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Ui_SplitDragHeavyFlush()
+    ProcedureReturn Bool(Ide_Ui_ProcessDpiAware() Or Ide_Ui_HighDpiClient())
+  EndProcedure
+
+  ; <summary>
+  ; Resize a gadget and discard stale bits (split drag / DPI-aware trails).
+  ; </summary>
+  ; <param name="gadget">integer</param>
+  ; <param name="x">integer</param>
+  ; <param name="y">integer</param>
+  ; <param name="w">integer</param>
+  ; <param name="gadhget">integer</param>
+  Procedure Ide_Ui_ResizeGadgetNoCopy(gadget.i, x.i, y.i, w.i, h.i)
+    Protected hwnd.i, u32.i, fn.i
+    If IsGadget(gadget) = 0
+      ProcedureReturn
+    EndIf
+    ResizeGadget(gadget, x, y, w, h)
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      hwnd = GadgetID(gadget)
+      If hwnd = 0 Or w < 1 Or h < 1
+        ProcedureReturn
+      EndIf
+      u32 = OpenLibrary(#PB_Any, "user32.dll")
+      If u32 = 0
+        ProcedureReturn
+      EndIf
+      fn = GetFunction(u32, "SetWindowPos")
+      If fn
+        CallFunctionFast(fn, hwnd, 0, x, y, w, h, #Ide_SWP_NOZORDER | #Ide_SWP_NOACTIVATE | #Ide_SWP_NOCOPYBITS)
+      EndIf
+      CloseLibrary(u32)
+    CompilerEndIf
+  EndProcedure
+
+  ; <summary>
+  ; Ide_Ui_GadgetSetRedraw
+  ; </summary>
+  ; <param name="gadget">integer</param>
   ; <param name="enableRedraw">integer</param>
   Procedure Ide_Ui_GadgetSetRedraw(gadget.i, enableRedraw.i)
     Protected hwnd.i, u32.i, fnMsg.i, fnInv.i
@@ -1578,14 +1821,22 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     If panelH > maxH
       panelH = maxH
     EndIf
-    ResizeGadget(#GAD_BOTTOM, 0, yBase, ww, panelH)
+    If Ide_SplitDragging
+      Ide_Ui_ResizeGadgetNoCopy(#GAD_BOTTOM, 0, yBase, ww, panelH)
+    Else
+      ResizeGadget(#GAD_BOTTOM, 0, yBase, ww, panelH)
+    EndIf
     pb = GadgetY(#GAD_BOTTOM, #PB_Gadget_WindowCoordinate) + GadgetHeight(#GAD_BOTTOM)
     If pb > statusTop - gap
       panelH = statusTop - gap - GadgetY(#GAD_BOTTOM, #PB_Gadget_WindowCoordinate)
       If panelH < 1
         panelH = 1
       EndIf
-      ResizeGadget(#GAD_BOTTOM, 0, yBase, ww, panelH)
+      If Ide_SplitDragging
+        Ide_Ui_ResizeGadgetNoCopy(#GAD_BOTTOM, 0, yBase, ww, panelH)
+      Else
+        ResizeGadget(#GAD_BOTTOM, 0, yBase, ww, panelH)
+      EndIf
     EndIf
     ProcedureReturn panelH
   EndProcedure
@@ -1604,6 +1855,19 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       y1 = y0 + 40
     EndIf
     Ide_Ui_RedrawClientBand(y0, y1)
+  EndProcedure
+
+  ; <summary>
+  ; Erase the project / Symbol Outline column after the editor height changes (DPI-aware builds).
+  ; </summary>
+  Procedure Ide_Ui_InvalidateProjectColumn()
+    Protected x1.i = Ide_Project_ClientLeft()
+    Protected y0.i = #Ide_ToolbarH + Ide_Ui_FindBarH()
+    Protected y1.i = y0 + Ide_LayoutEditorH + 8
+    If x1 < 8 Or IsWindow(#WIN_IDE) = 0
+      ProcedureReturn
+    EndIf
+    Ide_Ui_RedrawClientRect(0, y0, x1, y1, #False)
   EndProcedure
 
   ; <summary>
@@ -1645,14 +1909,64 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
+  ; Repaint the Console dock band after the horizontal split moves (#GAD_BOTTOM tab strip ghosting).
+  ; </summary>
+  ; <param name="prevEdH">integer</param>
+  ; <param name="editorH">integer</param>
+  Procedure Ide_Ui_InvalidateHorizSplitDock(prevEdH.i, editorH.i)
+    Protected y0.i = #Ide_ToolbarH + Ide_Ui_FindBarH()
+    Protected yLo.i, yDock0.i, yDock1.i
+    Protected wh.i = Ide_Ui_ClientHeight()
+    yDock0 = y0 + prevEdH + #Ide_SplitH
+    yDock1 = y0 + editorH + #Ide_SplitH
+    If prevEdH < 1
+      yLo = yDock1
+    Else
+      If yDock0 < yDock1
+        yLo = yDock0
+      Else
+        yLo = yDock1
+      EndIf
+    EndIf
+    If yLo < y0
+      yLo = y0
+    EndIf
+    If wh <= yLo
+      wh = yLo + 40
+    EndIf
+    Ide_Ui_RedrawClientBand(yLo, wh, #True)
+  EndProcedure
+
+  ; <summary>
+  ; After a splitter moves one step, flush paint (aggressive on high-DPI clients).
+  ; </summary>
+  ; <param name="prevEdH">integer</param>
+  ; <param name="editorH">integer</param>
+  Procedure Ide_Ui_FlushSplitDragRepaint(prevEdH.i, editorH.i)
+    Protected y0.i = #Ide_ToolbarH + Ide_Ui_FindBarH()
+    Protected y1.i = Ide_Ui_ClientHeight()
+    If Ide_Ui_SplitDragHeavyFlush()
+      Ide_Ui_RedrawClientBandSplit(y0, y1)
+    Else
+      Ide_Ui_InvalidateHorizSplitStep(prevEdH, editorH)
+      Ide_Ui_InvalidateHorizSplitDock(prevEdH, editorH)
+      Ide_Ui_InvalidateProjectColumn()
+    EndIf
+  EndProcedure
+
+  ; <summary>
   ; Minimum height of the output stack (REPL + error list + output editor).
   ; </summary>
+  ; <returns>integer</returns>
   Procedure.i Ide_Ui_MinOutputBucket()
     Protected need.i = 40
     need + #Ide_PanelTabH
     need + Ide_Ui_ReplBarH()
     If Ide_ErrorsVisible
       need + Ide_ErrPanelH + #Ide_SplitErrH
+    EndIf
+    If Ide_GitPanelVisible
+      need + Ide_GitPanelH
     EndIf
     If need < #Ide_MinOutH
       ProcedureReturn #Ide_MinOutH
@@ -1683,6 +1997,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     Protected yIn.i = 0
     Protected yRepl.i
     Protected errH.i = 0
+    Protected gitH.i = 0
     Protected outEditH.i
 
     If IsGadget(#GAD_REPL_INPUT)
@@ -1737,6 +2052,30 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
         HideGadget(#GAD_SPLIT_ERR, #True)
       EndIf
     EndIf
+    If IsGadget(#GAD_GITCHANGES)
+      If dragStep = 0
+        HideGadget(#GAD_GITCHANGES, Bool(Ide_GitPanelVisible = 0))
+      EndIf
+      If Ide_GitPanelVisible
+        gitH = Ide_GitPanelH
+        If gitH < #Ide_MinGitPanelH
+          gitH = #Ide_MinGitPanelH
+        EndIf
+        If gitH > #Ide_MaxGitPanelH
+          gitH = #Ide_MaxGitPanelH
+        EndIf
+        If yRepl + gitH + 24 > bodyH
+          gitH = bodyH - yRepl - 24
+          If gitH < #Ide_MinGitPanelH
+            gitH = #Ide_MinGitPanelH
+          EndIf
+        EndIf
+        If gitH > 0
+          ResizeGadget(#GAD_GITCHANGES, 0, yRepl, pw, gitH)
+          yRepl = yRepl + gitH
+        EndIf
+      EndIf
+    EndIf
     outEditH = bodyH - yRepl
     If outEditH < 0
       outEditH = 0
@@ -1786,7 +2125,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     If IsGadget(#GAD_SPLIT_V)
       If Ide_Project_SideColumnActive()
         HideGadget(#GAD_SPLIT_V, #False)
-        ResizeGadget(#GAD_SPLIT_V, left - #Ide_SplitVW, top + findH, #Ide_SplitVW, editorH)
+        Ide_Ui_ResizeGadgetNoCopy(#GAD_SPLIT_V, left - #Ide_SplitVW, top + findH, #Ide_SplitVW, editorH)
         DisableGadget(#GAD_SPLIT_V, #True)
         Ide_SplitVHover = #False
         Ide_Ui_PaintSplitVColors(editorH, #False)
@@ -1800,7 +2139,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       cw = 200
     EndIf
     If IsGadget(#GAD_TABS)
-      ResizeGadget(#GAD_TABS, left, top + findH, cw, editorH)
+      Ide_Ui_ResizeGadgetNoCopy(#GAD_TABS, left, top + findH, cw, editorH)
     EndIf
 
     yBase = top + findH + editorH + #Ide_SplitH
@@ -1823,7 +2162,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       pw = 200
     EndIf
     If IsGadget(#GAD_BOTTOM)
-      ResizeGadget(#GAD_BOTTOM, 0, yBase, ww, panelH)
+      Ide_Ui_ResizeGadgetNoCopy(#GAD_BOTTOM, 0, yBase, ww, panelH)
     EndIf
     Ide_Ui_ResizeDockInterior(pw, panelH, #True)
     Ide_EditorW = ww
@@ -1948,6 +2287,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     Protected outEditH.i
     Protected yBase.i, yRepl.i, yOut.i
     Protected statusTop.i, errH.i, panelH.i, bodyH.i, pw.i, yIn.i
+    Protected yFlush.i
 
     If IsWindow(#WIN_IDE) = 0
       ProcedureReturn
@@ -1958,7 +2298,6 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
         Ide_Ui_GadgetSetRedraw(#GAD_OUTLINE, #True)
       EndIf
     EndIf
-
     If ww < 200 : ww = 200 : EndIf
     If wh < 240 : wh = 240 : EndIf
 
@@ -2006,7 +2345,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
         Ide_SplitVHover = #False
       ElseIf Ide_SplitDragging
         HideGadget(#GAD_SPLIT_V, #False)
-        ResizeGadget(#GAD_SPLIT_V, left - #Ide_SplitVW, top + findH, #Ide_SplitVW, editorH)
+        Ide_Ui_ResizeGadgetNoCopy(#GAD_SPLIT_V, left - #Ide_SplitVW, top + findH, #Ide_SplitVW, editorH)
         DisableGadget(#GAD_SPLIT_V, #True)
         Ide_SplitVHover = #False
         Ide_Ui_PaintSplitVColors(editorH, #False)
@@ -2022,11 +2361,23 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     If cw < 200
       cw = 200
     EndIf
-    If IsGadget(#GAD_TABS) : ResizeGadget(#GAD_TABS, left, top + findH, cw, editorH) : EndIf
+    If IsGadget(#GAD_TABS)
+      If Ide_Project_WidthDragging()
+        Ide_Ui_ResizeGadgetNoCopy(#GAD_TABS, left, top + findH, cw, editorH)
+      Else
+        ResizeGadget(#GAD_TABS, left, top + findH, cw, editorH)
+      EndIf
+    EndIf
 
     If Ide_Project_WidthDragging()
       Ide_EditorW = ww
       Ide_EditorH = editorH
+      If Ide_Ui_SplitDragHeavyFlush()
+        yFlush = #Ide_ToolbarH + Ide_Ui_FindBarH()
+        Ide_Ui_RedrawClientBandSplit(yFlush, Ide_Ui_ClientHeight())
+      Else
+        Ide_Ui_InvalidateEditorColumn()
+      EndIf
       ProcedureReturn
     EndIf
 
@@ -2085,10 +2436,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
         If IsGadget(#GAD_SPLIT)
           HideGadget(#GAD_SPLIT, #False)
         EndIf
-        Ide_Project_ListSetRedraw(#True)
-        If IsGadget(#GAD_OUTLINE)
-          Ide_Ui_GadgetSetRedraw(#GAD_OUTLINE, #True)
-        EndIf
+        Ide_Project_SideListsSetRedraw(#True)
       EndIf
       Ide_Ui_SetMainRedraw(#True)
       Ide_Ui_Layout()
@@ -2152,7 +2500,6 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     EndIf
     Ide_SplitDragPrevEdH = Ide_LayoutEditorH
     Ide_SplitDragPrevPanelH = -1
-    Ide_Project_ListSetRedraw(#False)
     Ide_Ui_SplitDragTo(clientY)
   EndProcedure
 
@@ -2160,6 +2507,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; End splitter drag and persist output height via editor prefs.
   ; </summary>
   Procedure Ide_Ui_EndSplitDrag()
+    Protected yEnd0.i
     If Ide_SplitDragging = 0
       ProcedureReturn
     EndIf
@@ -2171,11 +2519,16 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       DisableGadget(#GAD_SPLIT_V, #False)
     EndIf
     Ide_SplitVHover = #False
-    Ide_Project_ListSetRedraw(#True)
     Ide_Editor_SavePrefs()
     Ide_Ui_Layout()
     Ide_Editor_ResizeEditors()
-    Ide_Ui_InvalidateEditorAndDock()
+    If Ide_Ui_SplitDragHeavyFlush()
+      yEnd0 = #Ide_ToolbarH + Ide_Ui_FindBarH()
+      Ide_Ui_RedrawClientBandSplit(yEnd0, Ide_Ui_ClientHeight())
+    Else
+      Ide_Ui_InvalidateEditorAndDock()
+      Ide_Ui_InvalidateProjectColumn()
+    EndIf
     Ide_SplitDragPrevEdH = 0
     Ide_SplitDragPrevPanelH = -1
     Ide_SplitDragAnchorSplitY = 0
@@ -2246,9 +2599,15 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     Ide_SplitVHover = #False
+    If Ide_Ui_SplitDragHeavyFlush()
+      Ide_Ui_SetMainRedraw(#False)
+    EndIf
     Ide_Ui_LayoutHorizDrag()
     Ide_Editor_ResizeEditors()
-    Ide_Ui_InvalidateHorizSplitStep(Ide_SplitDragPrevEdH, editorH)
+    If Ide_Ui_SplitDragHeavyFlush()
+      Ide_Ui_SetMainRedraw(#True)
+    EndIf
+    Ide_Ui_FlushSplitDragRepaint(Ide_SplitDragPrevEdH, editorH)
     Ide_SplitDragPrevEdH = editorH
     Ide_SplitDragPrevPanelH = panelH
   EndProcedure
@@ -2525,6 +2884,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     ButtonGadget(#GAD_TOOL_SYNC, 408, 6, 70, 24, "Sync")
     DisableGadget(#GAD_TOOL_STOP, #True)
     Ide_Ui_CreateOutputPopup()
+    Ide_Ui_CreateGitPopup()
     Ide_Ui_CreateErrorsPopup()
     Ide_Ui_CreateStatusPopup()
 
@@ -2580,6 +2940,9 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     HideGadget(#GAD_SPLIT_ERR, #True)
     SetGadgetAttribute(#GAD_SPLIT_ERR, #PB_Canvas_Cursor, #PB_Cursor_UpDown)
     BindGadgetEvent(#GAD_SPLIT_ERR, @Ide_Ui_ErrSplitGadgetEvent())
+    ListIconGadget(#GAD_GITCHANGES, 0, 0, 10, Ide_GitPanelH, Ide_I18n_Pick("Git changes", "git.panel_title"), 520, #PB_ListIcon_AlwaysShowSelection | #PB_ListIcon_GridLines)
+    AddGadgetColumn(#GAD_GITCHANGES, 1, Ide_I18n_Pick("Path", "col.path"), 400)
+    HideGadget(#GAD_GITCHANGES, #True)
     EditorGadget(#GAD_OUTPUT, 0, 0, 10, 10, #PB_Editor_ReadOnly)
     CloseGadgetList()
     Ide_Ui_OutputInitUnicode()
@@ -2653,6 +3016,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       Ide_StatusBase = Ide_I18n_Pick("Ready", "status.ready")
     EndIf
     full = Ide_StatusBase
+    full + Ide_Git_StatusSuffix()
     If Ide_Runner_IsBusy() = #False And Left(LCase(Ide_StatusBase), 7) <> "running"
       full + Ide_Ui_RuntimeTag()
     EndIf

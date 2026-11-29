@@ -28,7 +28,10 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
   Global Dim Ide_ProjMruPath.s(4)
   Global Dim Ide_ProjEntryPath.s(4)
   Declare.i Ide_Editor_LoadFile(path.s)
+  Declare Ide_Git_OnWorkspaceChanged()
+  Declare.i Ide_Git_IsPathDirty(fullPath.s)
   Declare Ide_Project_ListSetRedraw(enableRedraw.i)
+  Declare Ide_Project_SideListsSetRedraw(enableRedraw.i)
   Declare Ide_Project_MruRefreshMenu()
   Declare Ide_Project_MruPush(path.s)
   Declare Ide_Runner_Run()
@@ -189,7 +192,9 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     Ide_ProjectWidth = w
     Ide_Ui_Layout()
     Ide_Editor_ResizeEditors()
-    Ide_Ui_InvalidateEditorColumn()
+    If Ide_Ui_SplitDragHeavyFlush() = 0
+      Ide_Ui_InvalidateEditorColumn()
+    EndIf
   EndProcedure
 
   ; <summary>
@@ -223,6 +228,17 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
       EndIf
       CloseLibrary(u32)
     CompilerEndIf
+  EndProcedure
+
+  ; <summary>
+  ; WM_SETREDRAW on project list + Symbol Outline (DPI / modern theme split-drag fix).
+  ; </summary>
+  ; <param name="enableRedraw">integer</param>
+  Procedure Ide_Project_SideListsSetRedraw(enableRedraw.i)
+    Ide_Project_ListSetRedraw(enableRedraw)
+    If IsGadget(#GAD_OUTLINE)
+      Ide_Ui_GadgetSetRedraw(#GAD_OUTLINE, enableRedraw)
+    EndIf
   EndProcedure
 
   ; <summary>
@@ -270,7 +286,11 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
             freezeList = #True
             Ide_Project_ListSetRedraw(#False)
           EndIf
-          ResizeGadget(#GAD_PROJECT, 0, y0, Ide_ProjectWidth, ph)
+          If Ide_Project_WidthDragging() Or Ide_Ui_HorizSplitDragging()
+            Ide_Ui_ResizeGadgetNoCopy(#GAD_PROJECT, 0, y0, Ide_ProjectWidth, ph)
+          Else
+            ResizeGadget(#GAD_PROJECT, 0, y0, Ide_ProjectWidth, ph)
+          EndIf
           Ide_ProjLayW = Ide_ProjectWidth
           Ide_ProjLayH = ph
           Ide_ProjLayY0 = y0
@@ -289,7 +309,11 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
         HideGadget(#GAD_OUTLINE, Bool(Ide_OutlineVisible = 0))
       EndIf
       If Ide_OutlineVisible
-        ResizeGadget(#GAD_OUTLINE, 0, y0 + ph, Ide_ProjectWidth, oh)
+        If Ide_Project_WidthDragging() Or Ide_Ui_HorizSplitDragging()
+          Ide_Ui_ResizeGadgetNoCopy(#GAD_OUTLINE, 0, y0 + ph, Ide_ProjectWidth, oh)
+        Else
+          ResizeGadget(#GAD_OUTLINE, 0, y0 + ph, Ide_ProjectWidth, oh)
+        EndIf
       EndIf
     EndIf
   EndProcedure
@@ -316,6 +340,9 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Ide_ProjectVyrnOnly And LCase(Right(fullPath, 5)) <> ".vyrn"
+      ProcedureReturn
+    EndIf
+    If Ide_GitEnable And Ide_ProjectGitChangedOnly And Ide_Git_IsPathDirty(fullPath) = #False
       ProcedureReturn
     EndIf
     Ide_ProjectScanBuf(Ide_ProjectScanCnt) = fullPath
@@ -351,13 +378,17 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
   ; Push sorted scan buffer into #GAD_PROJECT.
   ; </summary>
   Procedure Ide_Project_FillListFromScan()
-    Protected i.i, fullPath.s
+    Protected i.i, fullPath.s, mark.s = ""
     For i = 0 To Ide_ProjectScanCnt - 1
       fullPath = Ide_ProjectScanBuf(i)
+      mark = ""
+      If Ide_GitEnable And Ide_Git_IsPathDirty(fullPath)
+        mark = Ide_I18n_Pick("M ", "git.dirty_mark")
+      EndIf
       If Ide_ProjectEntry <> "" And LCase(fullPath) = LCase(Ide_ProjectEntry)
-        AddGadgetItem(#GAD_PROJECT, -1, Ide_I18n_Pick("* ", "project.entry_mark") + GetFilePart(fullPath))
+        AddGadgetItem(#GAD_PROJECT, -1, mark + Ide_I18n_Pick("* ", "project.entry_mark") + GetFilePart(fullPath))
       Else
-        AddGadgetItem(#GAD_PROJECT, -1, GetFilePart(fullPath))
+        AddGadgetItem(#GAD_PROJECT, -1, mark + GetFilePart(fullPath))
       EndIf
       SetGadgetItemText(#GAD_PROJECT, CountGadgetItems(#GAD_PROJECT) - 1, fullPath, 1)
     Next
@@ -441,6 +472,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     Ide_Editor_ResizeEditors()
     Ide_Editor_SavePrefs()
     Ide_Project_MruPush(Ide_ProjectRoot)
+    Ide_Git_OnWorkspaceChanged()
     Ide_Ui_SetStatus(Ide_I18n_Fmt1("Project {root}", "status.project", "{root}", Ide_ProjectRoot))
   EndProcedure
 
@@ -525,6 +557,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_PANEL, #True)
     Ide_Project_MruPush(picked)
     Ide_Project_ApplyEntryForRoot(picked)
+    Ide_Git_OnWorkspaceChanged()
     Ide_Ui_Layout()
     Ide_Editor_ResizeEditors()
     Ide_Editor_SavePrefs()
@@ -655,6 +688,27 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     EndIf
     SetGadgetState(#GAD_PROJECT, row)
     DisplayPopupMenu(#POP_PROJECT, WindowID(#WIN_IDE))
+  EndProcedure
+
+  ; <summary>
+  ; IDE: Project ToggleVyrnFilter.
+  ; </summary>
+  Procedure Ide_Project_ToggleGitChangedFilter()
+    If Ide_GitEnable = 0
+      MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("Git is disabled (see [git] in vyrnide.ini).", "git.disabled"), #PB_MessageRequester_Info)
+      ProcedureReturn
+    EndIf
+    Ide_ProjectGitChangedOnly = Bool(Ide_ProjectGitChangedOnly = 0)
+    SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_GIT_CHANGED, Ide_ProjectGitChangedOnly)
+    If Ide_ProjectRoot <> ""
+      Ide_Project_Refresh()
+    EndIf
+    Ide_Editor_SavePrefs()
+    If Ide_ProjectGitChangedOnly
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Project list: changed scripts only", "status.proj_git_changed"))
+    Else
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Project list: all scripts", "status.proj_git_all"))
+    EndIf
   EndProcedure
 
   ; <summary>

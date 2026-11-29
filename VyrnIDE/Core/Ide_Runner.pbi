@@ -20,6 +20,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   #Ide_Job_CompileVyrnc = 2
   #Ide_Job_CheckSyntax = 3
   #Ide_Job_CheckLive = 4
+  #Ide_Job_GitStatus = 5
 
   Structure Ide_OutItem
     kind.i
@@ -93,6 +94,9 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   Declare Ide_Runner_Ship(mode.i)
   Declare Ide_Runner_ShipForPath(path.s, mode.i)
   Declare Ide_Cmd_SaveAs()
+  Declare Ide_Git_RunJob()
+  Declare Ide_Git_OnJobFinish()
+  Declare.i Ide_Git_ConfirmShipOk(shipPath.s)
 
   ; <summary>
   ; Quote a path for CreateProcess: strip a trailing "\" so closing "\"" is not escaped.
@@ -1131,6 +1135,8 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
         Ide_Runner_JobRunCompileCli(Ide_JobCompilePath, Ide_JobCompileOut, "[compile]")
       Case #Ide_Job_CheckSyntax, #Ide_Job_CheckLive
         Ide_Runner_JobRunCompileCli(Ide_JobCompilePath, Ide_JobCheckOut, "[check]")
+      Case #Ide_Job_GitStatus
+        Ide_Git_RunJob()
     EndSelect
     Ide_InBackgroundThread = #False
     Ide_JobDone = #True
@@ -1144,6 +1150,12 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     Ide_JobThread = 0
     Ide_Runner_SetUiRunning(Ide_RunBusy)
     Ide_Runner_RefreshUiLocks()
+
+    If Ide_JobKind = #Ide_Job_GitStatus
+      Ide_Git_OnJobFinish()
+      Ide_JobKind = #Ide_Job_None
+      ProcedureReturn
+    EndIf
 
     If Ide_JobKind = #Ide_Job_CheckSyntax Or Ide_JobKind = #Ide_Job_CheckLive
       If Ide_JobOk
@@ -1564,6 +1576,10 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     path = Ide_Runner_EnsureSavedPath()
     If path = ""
       MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("Save the script before shipping.", "dlg.save_before_ship"), #PB_MessageRequester_Info)
+      ProcedureReturn
+    EndIf
+    If Ide_Git_ConfirmShipOk(path) = #False
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Ship cancelled", "status.ship_cancelled"))
       ProcedureReturn
     EndIf
     base = GetFilePart(path)

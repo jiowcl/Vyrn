@@ -32,6 +32,7 @@ XIncludeFile ".\Core\Ide_Search.pbi"
 XIncludeFile ".\Core\Ide_Diag.pbi"
 XIncludeFile ".\Core\Ide_NavPanels.pbi"
 XIncludeFile ".\Core\Ide_Runner.pbi"
+XIncludeFile ".\Core\Ide_Git.pbi"
 XIncludeFile ".\Core\Ide_Version.pbi"
 XIncludeFile ".\Core\Ide_RuntimeHealth.pbi"
 XIncludeFile ".\Core\Ide_Samples.pbi"
@@ -219,6 +220,12 @@ Repeat
           ElseIf EventType() = #PB_EventType_RightClick
             Ide_Ui_ErrorsPopupShow()
           EndIf
+        Case #GAD_GITCHANGES
+          If EventType() = #PB_EventType_LeftDoubleClick
+            Ide_Git_DiffPath(Ide_Git_SelectedPanelPath())
+          ElseIf EventType() = #PB_EventType_RightClick
+            Ide_Ui_GitPopupShow()
+          EndIf
         Case #GAD_TABS
           Ide_Editor_SyncActive()
         Case #GAD_FIND_NEXT
@@ -266,13 +273,11 @@ Ide_Runner_Shutdown()
 End
 ; IDE Options = PureBasic 6.41 (Windows - x64)
 ; CursorPosition = 21
-; FirstLine = 3
 ; Folding = -
 ; Optimizer
 ; EnableAsm
 ; EnableThread
 ; EnableXP
-; DPIAware
 ; DllProtection
 ; EnableOnError
 ; UseIcon = vyrn.ico
@@ -293,3 +298,4 @@ End
 ; VersionField10 = Inwazy Technology
 ; VersionField13 = jiowcl@gmail.com
 ; VersionField14 = https://inwazy.com
+; DPIAware          ; optional: 1.2.19+ verified #22/#24 with or without DPI / modern theme; release still ships off by default

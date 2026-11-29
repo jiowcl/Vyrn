@@ -1,0 +1,601 @@
+-- vyrn: 12
+-- tactical_rpg.vyrn: Turn-based tactical RPG combat and party simulation engine.
+
+math.randomseed(os.time() or 42)
+
+--------------------------------------------------------------------------------
+-- MODULE 1: GAME CONFIGURATION & CONSTANTS
+--------------------------------------------------------------------------------
+let Config = {
+    MAX_ROUNDS = 25,
+    DEBUG_MODE = true,
+    DIFFICULTY_MULTIPLIER = 1.2,
+    CRITICAL_HIT_CHANCE = 0.15,
+    CRITICAL_MULTIPLIER = 1.75,
+    DODGE_CHANCE = 0.10
+}
+
+--------------------------------------------------------------------------------
+-- MODULE 2: WORLD & STATE REGISTRY
+--------------------------------------------------------------------------------
+let GameState = {
+    currentRound = 0,
+    isGameOver = false,
+    victory = false,
+    totalDamageDealt = 0,
+    totalHealingDone = 0,
+    turnsExecuted = 0
+}
+
+--------------------------------------------------------------------------------
+-- MODULE 3: PARTY AND ENEMY ROSTER DEFINITIONS
+--------------------------------------------------------------------------------
+let Party = {
+    {
+        id = "hero_1",
+        name = "Sir Valen",
+        role = "Paladin",
+        level = 5,
+        maxHp = 180,
+        hp = 180,
+        maxMp = 60,
+        mp = 60,
+        attack = 35,
+        defense = 20,
+        speed = 12,
+        initiative = 0,
+        isAlive = true,
+        statusEffects = {},
+        inventory = { { name = "Health Elixir", count = 3 }, { name = "Mana Potion", count = 2 } }
+    },
+    {
+        id = "hero_2",
+        name = "Lyra Swiftarrow",
+        role = "Ranger",
+        level = 5,
+        maxHp = 120,
+        hp = 120,
+        maxMp = 80,
+        mp = 80,
+        attack = 42,
+        defense = 10,
+        speed = 22,
+        initiative = 0,
+        isAlive = true,
+        statusEffects = {},
+        inventory = { { name = "Health Elixir", count = 2 } }
+    },
+    {
+        id = "hero_3",
+        name = "Ignis the Weaver",
+        role = "Mage",
+        level = 5,
+        maxHp = 95,
+        hp = 95,
+        maxMp = 150,
+        mp = 150,
+        attack = 55,
+        defense = 6,
+        speed = 16,
+        initiative = 0,
+        isAlive = true,
+        statusEffects = {},
+        inventory = { { name = "Mana Potion", count = 3 } }
+    }
+}
+
+let EnemyRoster = {
+    {
+        id = "enemy_1",
+        name = "Goblin Skirmisher",
+        role = "Scout",
+        level = 4,
+        maxHp = 70,
+        hp = 70,
+        maxMp = 20,
+        mp = 20,
+        attack = 25,
+        defense = 8,
+        speed = 25,
+        initiative = 0,
+        isAlive = true,
+        statusEffects = {}
+    },
+    {
+        id = "enemy_2",
+        name = "Orc Marauder",
+        role = "Warrior",
+        level = 6,
+        maxHp = 160,
+        hp = 160,
+        maxMp = 30,
+        mp = 30,
+        attack = 40,
+        defense = 15,
+        speed = 10,
+        initiative = 0,
+        isAlive = true,
+        statusEffects = {}
+    },
+    {
+        id = "enemy_3",
+        name = "Shadow Sorcerer",
+        role = "Caster",
+        level = 5,
+        maxHp = 90,
+        hp = 90,
+        maxMp = 120,
+        mp = 120,
+        attack = 48,
+        defense = 7,
+        speed = 18,
+        initiative = 0,
+        isAlive = true,
+        statusEffects = {}
+    }
+}
+
+--------------------------------------------------------------------------------
+-- MODULE 4: UTILITY & FORMATTING SUBSYSTEM
+--------------------------------------------------------------------------------
+def printLine(char, length)
+    let sep = char or "-"
+    let len = length or 70
+    print(string.rep(sep, len))
+end
+
+def logMessage(category, message)
+    if Config.DEBUG_MODE then
+        print(string.format("[%-8s] %s", string.upper(category), message))
+    end
+end
+
+--------------------------------------------------------------------------------
+-- MODULE 5: STATUS EFFECT SUBSYSTEM
+--------------------------------------------------------------------------------
+def applyStatusEffect(target, effectName, duration, potency)
+    let exists = false
+    for _, effect in ipairs(target.statusEffects) do
+        if effect.name == effectName then
+            effect.duration = duration
+            exists = true
+            break
+        end
+    end
+
+    if not exists then
+        target.statusEffects[#target.statusEffects + 1] = {
+            name = effectName,
+            duration = duration,
+            potency = potency
+        }
+        logMessage("STATUS", string.format("%s was afflicted with %s for %d turns!", target.name, effectName, duration))
+    end
+end
+
+def processStatusEffects(entity)
+    if entity.isAlive then
+        let remainingEffects = {}
+        for _, effect in ipairs(entity.statusEffects) do
+            if effect.name == "Burn" then
+                let burnDmg = effect.potency
+                entity.hp = entity.hp - burnDmg
+                if entity.hp < 0 then
+                    entity.hp = 0
+                end
+                logMessage("BURN", string.format("%s takes %d fire damage from Burn! (HP: %d/%d)", entity.name, burnDmg, entity.hp, entity.maxHp))
+            elif effect.name == "Regen" then
+                let healAmt = effect.potency
+                entity.hp = entity.hp + healAmt
+                if entity.hp > entity.maxHp then
+                    entity.hp = entity.maxHp
+                end
+                logMessage("REGEN", string.format("%s recovers %d HP from Regeneration! (HP: %d/%d)", entity.name, healAmt, entity.hp, entity.maxHp))
+            end
+
+            effect.duration = effect.duration - 1
+            if effect.duration > 0 then
+                remainingEffects[#remainingEffects + 1] = effect
+            else
+                logMessage("STATUS", string.format("The %s effect on %s has worn off.", effect.name, entity.name))
+            end
+        end
+        entity.statusEffects = remainingEffects
+
+        if entity.hp <= 0 and entity.isAlive then
+            entity.isAlive = false
+            logMessage("DEATH", string.format("%s succumbed to their status wounds and died!", entity.name))
+        end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- MODULE 6: COMBAT ENGINE & INTERACTION SUBSYSTEM
+--------------------------------------------------------------------------------
+def calculateDamage(attacker, defender, basePower, isMagic)
+    let attackPower = basePower + attacker.attack
+    let defensePower = defender.defense
+
+    if isMagic then
+        defensePower = math.floor(defensePower * 0.5)
+    end
+
+    let rawDamage = attackPower - defensePower
+    if rawDamage < 3 then
+        rawDamage = 3
+    end
+
+    if math.random() < Config.DODGE_CHANCE then
+        logMessage("COMBAT", string.format("%s gracefully dodged the incoming attack from %s!", defender.name, attacker.name))
+        return 0, false
+    end
+
+    let isCrit = false
+    if math.random() < Config.CRITICAL_HIT_CHANCE then
+        rawDamage = math.floor(rawDamage * Config.CRITICAL_MULTIPLIER)
+        isCrit = true
+    end
+
+    let variance = math.random(-4, 5)
+    let finalDamage = rawDamage + variance
+    if finalDamage < 1 then
+        finalDamage = 1
+    end
+
+    return finalDamage, isCrit
+end
+
+def executeAttack(attacker, defender)
+    if attacker.isAlive and defender.isAlive then
+        print(string.format("-> %s attacks %s with a standard strike!", attacker.name, defender.name))
+        let damage, isCrit = calculateDamage(attacker, defender, 10, false)
+
+        if damage > 0 then
+            let dmgNum = tonumber(damage) or 0
+            defender.hp = defender.hp - dmgNum
+            if defender.hp < 0 then
+                defender.hp = 0
+            end
+
+            GameState.totalDamageDealt = GameState.totalDamageDealt + dmgNum
+
+            let critString = isCrit and " **CRITICAL HIT!**" or ""
+            print(string.format("   Result: Dealt %d damage to %s.%s (%s HP: %d/%d)",
+                dmgNum, defender.name, critString, defender.name, defender.hp, defender.maxHp))
+
+            if defender.hp == 0 then
+                defender.isAlive = false
+                print(string.format("*** %s has been slain in combat! ***", defender.name))
+            end
+        end
+    end
+end
+
+def executeSkill(attacker, defender, skillName)
+    if attacker.isAlive and defender.isAlive then
+        if skillName == "Fireball" then
+            let cost = 25
+            if attacker.mp < cost then
+                logMessage("SKILL", string.format("%s tried to cast Fireball, but lacked MP! Defaulting to attack.", attacker.name))
+                executeAttack(attacker, defender)
+            else
+                attacker.mp = attacker.mp - cost
+                print(string.format("-> %s chants an incantation and hurls a massive Fireball at %s! (Cost: %d MP)", attacker.name, defender.name, cost))
+
+                let damage, _ = calculateDamage(attacker, defender, 45, true)
+                if damage > 0 then
+                    let dmgNum = tonumber(damage) or 0
+                    defender.hp = defender.hp - dmgNum
+                    if defender.hp < 0 then
+                        defender.hp = 0
+                    end
+                    GameState.totalDamageDealt = GameState.totalDamageDealt + dmgNum
+
+                    print(string.format("   Result: Inferno deals %d magical damage to %s! (%s HP: %d/%d)",
+                        dmgNum, defender.name, defender.name, defender.hp, defender.maxHp))
+
+                    applyStatusEffect(defender, "Burn", 2, 12)
+
+                    if defender.hp == 0 then
+                        defender.isAlive = false
+                        print(string.format("*** %s was burned to ashes and slain! ***", defender.name))
+                    end
+                end
+            end
+        elif skillName == "Power Slash" then
+            let cost = 15
+            if attacker.mp < cost then
+                executeAttack(attacker, defender)
+            else
+                attacker.mp = attacker.mp - cost
+                print(string.format("-> %s executes a devastating Power Slash against %s! (Cost: %d MP)", attacker.name, defender.name, cost))
+
+                let damage, isCrit = calculateDamage(attacker, defender, 30, false)
+                if damage > 0 then
+                    let dmgNum = math.floor((tonumber(damage) or 0) * 1.3)
+                    defender.hp = defender.hp - dmgNum
+                    if defender.hp < 0 then
+                        defender.hp = 0
+                    end
+                    GameState.totalDamageDealt = GameState.totalDamageDealt + dmgNum
+
+                    let critString = isCrit and " **CRITICAL HIT!**" or ""
+                    print(string.format("   Result: Slash inflicts %d heavy physical damage!%s (%s HP: %d/%d)",
+                        dmgNum, critString, defender.name, defender.hp, defender.maxHp))
+
+                    if defender.hp == 0 then
+                        defender.isAlive = false
+                        print(string.format("*** %s was cleaved in twain and slain! ***", defender.name))
+                    end
+                end
+            end
+        end
+    end
+end
+
+def useConsumable(hero, itemName)
+    for _, item in ipairs(hero.inventory) do
+        if item.name == itemName and item.count > 0 then
+            item.count = item.count - 1
+            if itemName == "Health Elixir" then
+                let healVal = 60
+                hero.hp = hero.hp + healVal
+                if hero.hp > hero.maxHp then
+                    hero.hp = hero.maxHp
+                end
+                GameState.totalHealingDone = GameState.totalHealingDone + healVal
+                print(string.format("-> %s consumes a %s, recovering %d HP! (HP: %d/%d)", hero.name, itemName, healVal, hero.hp, hero.maxHp))
+                return true
+            elif itemName == "Mana Potion" then
+                let mpVal = 50
+                hero.mp = hero.mp + mpVal
+                if hero.mp > hero.maxMp then
+                    hero.mp = hero.maxMp
+                end
+                print(string.format("-> %s drinks a %s, restoring %d MP! (MP: %d/%d)", hero.name, itemName, mpVal, hero.mp, hero.maxMp))
+                return true
+            end
+        end
+    end
+    return false
+end
+
+--------------------------------------------------------------------------------
+-- MODULE 7: AI & TACTICAL DECISION MAKING SUBSYSTEM
+--------------------------------------------------------------------------------
+def selectLivingTarget(targetGroup)
+    let livingPool = {}
+    for _, member in ipairs(targetGroup) do
+        if member.isAlive then
+            livingPool[#livingPool + 1] = member
+        end
+    end
+
+    if #livingPool == 0 then
+        return nil
+    end
+    let index = math.random(1, #livingPool)
+    return livingPool[index]
+end
+
+def executeHeroAITurn(hero, enemyList)
+    if hero.isAlive then
+        print(string.format("\n[Hero Turn] %s (%s) considers their options...", hero.name, hero.role))
+
+        let usedPotion = false
+        if hero.hp < (hero.maxHp * 0.4) then
+            if useConsumable(hero, "Health Elixir") then
+                GameState.turnsExecuted = GameState.turnsExecuted + 1
+                usedPotion = true
+            end
+        end
+
+        if not usedPotion then
+            let target = selectLivingTarget(enemyList)
+            if target ~= nil then
+                if hero.role == "Paladin" then
+                    if hero.mp >= 15 and math.random() > 0.3 then
+                        executeSkill(hero, target, "Power Slash")
+                    else
+                        executeAttack(hero, target)
+                    end
+                elif hero.role == "Ranger" then
+                    executeAttack(hero, target)
+                elif hero.role == "Mage" then
+                    if hero.mp >= 25 then
+                        executeSkill(hero, target, "Fireball")
+                    else
+                        executeAttack(hero, target)
+                    end
+                else
+                    executeAttack(hero, target)
+                end
+            end
+
+            GameState.turnsExecuted = GameState.turnsExecuted + 1
+        end
+    end
+end
+
+def executeEnemyAITurn(enemy, partyList)
+    if enemy.isAlive then
+        print(string.format("\n[Enemy Turn] %s strikes back!", enemy.name))
+
+        let target = selectLivingTarget(partyList)
+        if target ~= nil then
+            if enemy.role == "Caster" and enemy.mp >= 20 then
+                enemy.mp = enemy.mp - 20
+                print(string.format("-> %s casts Shadow Bolt on %s!", enemy.name, target.name))
+                let damage, _ = calculateDamage(enemy, target, 35, true)
+                if damage > 0 then
+                    let dmgNum = tonumber(damage) or 0
+                    target.hp = target.hp - dmgNum
+                    if target.hp < 0 then
+                        target.hp = 0
+                    end
+                    print(string.format("   Result: Shadow Bolt hits for %d damage! (%s HP: %d/%d)", dmgNum, target.name, target.hp, target.maxHp))
+
+                    if target.hp == 0 then
+                        target.isAlive = false
+                        print(string.format("*** Hero %s has fallen in battle! ***", target.name))
+                    end
+                end
+            else
+                executeAttack(enemy, target)
+            end
+        end
+
+        GameState.turnsExecuted = GameState.turnsExecuted + 1
+    end
+end
+
+--------------------------------------------------------------------------------
+-- MODULE 8: TURN QUEUE & SPEED SORTING SUBSYSTEM
+--------------------------------------------------------------------------------
+def compileTurnOrder(party, enemies)
+    let masterList = {}
+
+    for _, h in ipairs(party) do
+        if h.isAlive then
+            h.initiative = h.speed + math.random(1, 10)
+            masterList[#masterList + 1] = h
+        end
+    end
+
+    for _, e in ipairs(enemies) do
+        if e.isAlive then
+            e.initiative = e.speed + math.random(1, 10)
+            masterList[#masterList + 1] = e
+        end
+    end
+
+    table.sort(masterList, function(a, b)
+        if a.initiative == b.initiative then
+            return a.id < b.id
+        end
+        return a.initiative > b.initiative
+    end)
+
+    return masterList
+end
+
+--------------------------------------------------------------------------------
+-- MODULE 9: GAME STATUS VALIDATION SUBSYSTEM
+--------------------------------------------------------------------------------
+def checkBattleConditions(party, enemies)
+    let allHeroesDead = true
+    for _, h in ipairs(party) do
+        if h.isAlive then
+            allHeroesDead = false
+            break
+        end
+    end
+
+    if allHeroesDead then
+        GameState.isGameOver = true
+        GameState.victory = false
+        return true
+    end
+
+    let allEnemiesDead = true
+    for _, e in ipairs(enemies) do
+        if e.isAlive then
+            allEnemiesDead = false
+            break
+        end
+    end
+
+    if allEnemiesDead then
+        GameState.isGameOver = true
+        GameState.victory = true
+        return true
+    end
+
+    return false
+end
+
+--------------------------------------------------------------------------------
+-- MODULE 10: REPORTING & ANALYTICS DASHBOARD
+--------------------------------------------------------------------------------
+def printEntityStatusBoard(party, enemies)
+    printLine("=", 75)
+    print(string.format("               TACTICAL BATTLEFIELD STATUS [ Round: %2d ]          ", GameState.currentRound))
+    printLine("-", 75)
+    print(" [ HERO PARTY ROSTER ]")
+    for _, h in ipairs(party) do
+        let statusStr = h.isAlive and string.format("HP: %3d/%3d | MP: %3d/%3d", h.hp, h.maxHp, h.mp, h.maxMp) or "[DEFEATED]"
+        print(string.format("   - %-18s (%-7s) -> %s", h.name, h.role, statusStr))
+    end
+    printLine("-", 75)
+    print(" [ ENEMY FORCES ROSTER ]")
+    for _, e in ipairs(enemies) do
+        let statusStr = e.isAlive and string.format("HP: %3d/%3d | MP: %3d/%3d", e.hp, e.maxHp, e.mp, e.maxMp) or "[DEFEATED]"
+        print(string.format("   - %-18s (%-7s) -> %s", e.name, e.role, statusStr))
+    end
+    printLine("=", 75)
+end
+
+def generatePostActionReport()
+    printLine("=", 75)
+    print("                    FINAL COMBAT SIMULATION REPORT                     ")
+    printLine("=", 75)
+    if GameState.victory then
+        print(" STATUS: VICTORY! The party successfully triumphed over all hostiles.")
+    else
+        print(" STATUS: DEFEAT... The party was overwhelmed by enemy forces.")
+    end
+    print(string.format(" - Total Rounds Completed : %d", GameState.currentRound))
+    print(string.format(" - Total Actions Executed : %d", GameState.turnsExecuted))
+    print(string.format(" - Cumulative Damage Dealt: %d HP", GameState.totalDamageDealt))
+    print(string.format(" - Cumulative Healing Done: %d HP", GameState.totalHealingDone))
+    printLine("=", 75)
+end
+
+--------------------------------------------------------------------------------
+-- MODULE 11: MAIN EXECUTION ORCHESTRATION LOOP
+--------------------------------------------------------------------------------
+def runSimulation()
+    printLine("=", 75)
+    print("           INITIALIZING LUA TACTICAL COMBAT SIMULATOR ENGINE           ")
+    printLine("=", 75)
+
+    while not GameState.isGameOver and GameState.currentRound < Config.MAX_ROUNDS do
+        GameState.currentRound = GameState.currentRound + 1
+
+        printEntityStatusBoard(Party, EnemyRoster)
+
+        let turnQueue = compileTurnOrder(Party, EnemyRoster)
+
+        for _, entity in ipairs(turnQueue) do
+            if entity.isAlive and not GameState.isGameOver then
+                processStatusEffects(entity)
+
+                if entity.isAlive then
+                    let isEntityHero = false
+                    for _, h in ipairs(Party) do
+                        if h.id == entity.id then
+                            isEntityHero = true
+                            break
+                        end
+                    end
+
+                    if isEntityHero then
+                        executeHeroAITurn(entity, EnemyRoster)
+                    else
+                        executeEnemyAITurn(entity, Party)
+                    end
+                end
+
+                if checkBattleConditions(Party, EnemyRoster) then
+                    break
+                end
+            end
+        end
+
+        print("\n")
+    end
+
+    generatePostActionReport()
+end
+
+runSimulation()

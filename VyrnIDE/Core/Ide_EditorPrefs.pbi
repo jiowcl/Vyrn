@@ -117,6 +117,22 @@ CompilerIf Defined(Ide_EditorPrefs, #PB_Constant) = #False
       If Ide_ProjectWidth > #Ide_MaxProjectW
         Ide_ProjectWidth = #Ide_MaxProjectW
       EndIf
+      PreferenceGroup("git")
+      Ide_GitEnable = ReadPreferenceInteger("enable", 1)
+      Ide_GitExe = ReadPreferenceString("exe", "")
+      Ide_ProjectGitChangedOnly = ReadPreferenceInteger("changedOnly", 0)
+      Ide_GitPanelVisible = ReadPreferenceInteger("panelVisible", 0)
+      Ide_GitPanelH = ReadPreferenceInteger("panelH", 120)
+      If Ide_GitPanelH < 72
+        Ide_GitPanelH = 120
+      EndIf
+      If Ide_GitPanelH > 280
+        Ide_GitPanelH = 280
+      EndIf
+      Ide_GitPanelScriptsOnly = ReadPreferenceInteger("panelScriptsOnly", 0)
+      Ide_GitShipDirtyWarn = ReadPreferenceInteger("shipDirtyWarn", 1)
+      Ide_GitDiffMode = ReadPreferenceString("diffMode", "code")
+      Ide_GitTabMark = ReadPreferenceInteger("tabGitMark", 1)
       PreferenceGroup("run")
       Ide_RunCfg_MaxLoops = ReadPreferenceInteger("maxLoops", 0)
       Ide_RunCfg_MaxCalls = ReadPreferenceInteger("maxCalls", 256)
@@ -204,6 +220,16 @@ CompilerIf Defined(Ide_EditorPrefs, #PB_Constant) = #False
       For i = 0 To #Ide_MruMax - 1
         WritePreferenceString("mru" + Str(i), Ide_MruPath(i))
       Next
+      PreferenceGroup("git")
+      WritePreferenceInteger("enable", Ide_GitEnable)
+      WritePreferenceString("exe", Ide_GitExe)
+      WritePreferenceInteger("changedOnly", Ide_ProjectGitChangedOnly)
+      WritePreferenceInteger("panelVisible", Ide_GitPanelVisible)
+      WritePreferenceInteger("panelH", Ide_GitPanelH)
+      WritePreferenceInteger("panelScriptsOnly", Ide_GitPanelScriptsOnly)
+      WritePreferenceInteger("shipDirtyWarn", Ide_GitShipDirtyWarn)
+      WritePreferenceString("diffMode", Ide_GitDiffMode)
+      WritePreferenceInteger("tabGitMark", Ide_GitTabMark)
       PreferenceGroup("project")
       WritePreferenceString("root", Ide_ProjectRoot)
       WritePreferenceInteger("visible", Ide_ProjectVisible)
