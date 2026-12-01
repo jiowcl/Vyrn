@@ -1,0 +1,37 @@
+-- vyrn: 12
+-- Offline lib/ta demo (1.7.19, lib 1.17.0). No network and no broker.
+
+assert(type(math) == "table")
+let ta = require("ta")
+
+let close = { 1, 2, 3, 4, 5 }
+let s, serr = ta.sma(close, 3)
+assert(s, serr)
+print("sma", s[3], s[4], s[5])
+
+let e, eerr = ta.ema(close, 3)
+assert(e, eerr)
+print("ema_ready", e[3] == 2 and e[5] == 4)
+
+let r, rerr = ta.rsi({ 1, 2, 3, 2, 4 }, 2)
+assert(r, rerr)
+print("rsi_ready", r[3] == 100 and r[4] == 50)
+
+let text = "open,high,low,close\n1,2,0,1.5\n2,3,1,2.5\n"
+let bars, berr = ta.ohlcv_from_csv(text)
+assert(bars, berr)
+let closes, cerr = ta.column(bars, "close")
+assert(closes, cerr)
+print("closes", closes[1], closes[2])
+
+let m, merr = ta.macd(close, 2, 3, 2)
+assert(m, merr)
+print("macd_ready", m.macd[3] == 0.5)
+
+let highs, herr = ta.column(bars, "high")
+let lows, lerr = ta.column(bars, "low")
+assert(highs, herr)
+assert(lows, lerr)
+let a, aerr = ta.atr(highs, lows, closes, 2)
+assert(a, aerr)
+print("atr_ready", a[2] ~= nil)

@@ -1,0 +1,1038 @@
+-- vyrn: 12
+-- Small technical-analysis helpers (lib 1.19.0 / product 1.7.22).
+-- Pure Vyrn; no native deps. Not part of the product stdlib.
+-- Load with require("ta").
+--
+-- Contract:
+--   - Inputs are 1-based arrays of finite numbers, oldest bar first.
+--   - Outputs are aligned to the input: same length, warmup slots are nil.
+--     Because leading nils are Lua holes, do not use #out for the length;
+--     iterate 1 .. #input (or the input length you already know).
+--   - Success returns a new table, or a caller-supplied reusable buffer;
+--     failure returns nil, err string.
+--   - Helpers never mutate their inputs unless a reusable output table is
+--     passed. sma / ema / wma / stddev / vwap / cci accept a trailing `out`
+--     table or `{out=table}`. donchian accepts the same for its result
+--     table (`{upper=, lower=, middle=}` arrays, reused when provided).
+--   - sma / wma / ema / stddev need `period` bars before the first value.
+--   - rsi (Wilder) needs `period` changes, so the first value is at index period+1.
+--   - ema seeds with the sma of the first `period` bars, then k = 2/(period+1).
+--   - macd is EMA(fast) - EMA(slow); signal is the EMA of that line (same seed rule).
+--     macd line starts at max(fast, slow); signal and hist start signal bars later.
+--     Defaults: fast=12, slow=26, signal=9.
+--   - atr is Wilder-smoothed true range (period default 14). TR on the first bar is
+--     high-low; later bars take max(high-low, |high-prev close|, |low-prev close|).
+--     The first ATR is the SMA of the first `period` TRs, then Wilder smoothing.
+--   - stddev is the population deviation (divide by period), also used by bollinger.
+--   - When Wilder average loss is 0, rsi is 100 (including a flat window).
+--     When average gain is 0 and average loss is positive, rsi is 0.
+--   - stoch is the raw (fast) stochastic: %K = 100 * (close - lowest low) /
+--     (highest high - lowest low) over `k` bars (default 14); %D is the SMA
+--     of %K over `d` bars (default 3). %K starts at index k; %D starts at
+--     index k+d-1; earlier slots are nil. When the window high equals the
+--     window low, %K is 50 (midpoint) so the series stays finite and %D
+--     has no holes after warmup.
+--   - obv starts at 0 on the first bar. Later bars add the current volume
+--     when close rises, subtract it when close falls, and stay unchanged
+--     when close is unchanged.
+--   - vwap is the cumulative typical-price VWAP: typical = (high+low+close)/3,
+--     vwap[i] = sum(typical*volume) / sum(volume) from bar 1 through i.
+--     There is no session reset. A bar is nil when cumulative volume so far
+--     is 0. Volumes must be the same length as the price series.
+--   - cci is (typical - SMA(typical, period)) / (0.015 * mean deviation),
+--     period default 20. Mean deviation is the mean of abs(typical - SMA)
+--     over the same window. The first value is at index period; earlier
+--     slots are nil. When the mean deviation is 0 the slot is nil.
+--   - donchian(highs, lows [, period=20]) returns {upper=, lower=, middle=}.
+--     upper is the window max high, lower the window min low, middle the
+--     midpoint. Values start at index period; earlier slots are nil.
+--
+-- API: sma, ema, wma, stddev, rsi, bollinger, macd, atr, stoch, obv,
+--      vwap, cci, donchian, ohlcv_from_csv, column
+
+assert(type(math) == "table")
+
+const DEFAULT_RSI_PERIOD: number = 14
+const DEFAULT_BOLLINGER_K: number = 2
+const DEFAULT_MACD_FAST: number = 12
+const DEFAULT_MACD_SLOW: number = 26
+const DEFAULT_MACD_SIGNAL: number = 9
+const DEFAULT_ATR_PERIOD: number = 14
+const DEFAULT_STOCH_K: number = 14
+const DEFAULT_STOCH_D: number = 3
+const DEFAULT_CCI_PERIOD: number = 20
+const DEFAULT_DONCHIAN_PERIOD: number = 20
+const CCI_CONSTANT: number = 0.015
+
+@doc("True when n is a finite number (not NaN or Inf)")
+def is_finite_number(n) -> bool
+  if type(n) ~= "number" then
+    return false
+  end
+  if n ~= n then
+    return false
+  end
+  if n == math.huge or n == -math.huge then
+    return false
+  end
+  return true
+end
+
+@doc("Parse a number or numeric string into a finite number")
+def to_finite_number(v, prefix: string)
+  if type(v) == "string" then
+    v = tonumber(v)
+  end
+  if not is_finite_number(v) then
+    return nil, prefix .. ": non-number component"
+  end
+  return v
+end
+
+@doc("Resolve an optional integer period >= 1, or return nil, err")
+def prepare_period(period, default_period, prefix: string, name: string)
+  if period == nil then
+    period = default_period
+  end
+  if type(period) ~= "number" or period ~= math.floor(period) or period < 1 then
+    return nil, prefix .. ": " .. name .. " must be an integer >= 1"
+  end
+  return period
+end
+
+@doc("Validate a 1-based finite series and an integer period >= 1")
+def prepare_series(values, period, prefix: string)
+  if type(values) ~= "table" then
+    return nil, nil, prefix .. ": array expected"
+  end
+  if #values == 0 then
+    return nil, nil, prefix .. ": empty series"
+  end
+  if type(period) ~= "number" or period ~= math.floor(period) or period < 1 then
+    return nil, nil, prefix .. ": period must be an integer >= 1"
+  end
+  let i = 1
+  while i <= #values do
+    if not is_finite_number(values[i]) then
+      return nil, nil, prefix .. ": non-number component"
+    end
+    i = i + 1
+  end
+  return values, period, nil
+end
+
+@doc("Resolve an optional reusable output table (trailing out or opts.out)")
+def resolve_out(out, prefix: string)
+  if out == nil then
+    return {}
+  end
+  if type(out) ~= "table" then
+    return nil, prefix .. ": out must be a table"
+  end
+  if out.out ~= nil then
+    if type(out.out) ~= "table" then
+      return nil, prefix .. ": opts.out must be a table"
+    end
+    return out.out
+  end
+  return out
+end
+
+@doc("Clear slots after n so the array length matches n")
+def trim_out(dest: table, n: number) -> table
+  let i = n + 1
+  while dest[i] ~= nil or i <= #dest do
+    dest[i] = nil
+    i = i + 1
+  end
+  return dest
+end
+
+@doc("Simple moving average; warmup slots are nil")
+def sma(values: table, period: number, out)
+  let xs, per, err = prepare_series(values, period, "ta.sma")
+  if xs == nil then
+    return nil, err
+  end
+  let dest, oerr = resolve_out(out, "ta.sma")
+  if dest == nil then
+    return nil, oerr
+  end
+  let i = 1
+  while i <= #xs do
+    if i < per then
+      dest[i] = nil
+    else
+      let s = 0.0
+      let j = i - per + 1
+      while j <= i do
+        s = s + xs[j]
+        j = j + 1
+      end
+      dest[i] = s / per
+    end
+    i = i + 1
+  end
+  return trim_out(dest, #xs)
+end
+
+@doc("Wilder-style EMA seeded with the SMA of the first period bars; warmup slots are nil")
+def ema(values: table, period: number, out)
+  let xs, per, err = prepare_series(values, period, "ta.ema")
+  if xs == nil then
+    return nil, err
+  end
+  let seed, serr = sma(xs, per)
+  if seed == nil then
+    return nil, serr
+  end
+  let dest, oerr = resolve_out(out, "ta.ema")
+  if dest == nil then
+    return nil, oerr
+  end
+  let i = 1
+  while i < per do
+    dest[i] = nil
+    i = i + 1
+  end
+  if per > #xs then
+    return trim_out(dest, #xs)
+  end
+  let k = 2.0 / (per + 1)
+  let prev = seed[per]
+  dest[per] = prev
+  i = per + 1
+  while i <= #xs do
+    prev = k * xs[i] + (1.0 - k) * prev
+    dest[i] = prev
+    i = i + 1
+  end
+  return trim_out(dest, #xs)
+end
+
+@doc("Weighted moving average with weights 1..period; warmup slots are nil")
+def wma(values: table, period: number, out)
+  let xs, per, err = prepare_series(values, period, "ta.wma")
+  if xs == nil then
+    return nil, err
+  end
+  let dest, oerr = resolve_out(out, "ta.wma")
+  if dest == nil then
+    return nil, oerr
+  end
+  let wsum = per * (per + 1) / 2.0
+  let i = 1
+  while i <= #xs do
+    if i < per then
+      dest[i] = nil
+    else
+      let s = 0.0
+      let w = 1
+      let j = i - per + 1
+      while j <= i do
+        s = s + xs[j] * w
+        w = w + 1
+        j = j + 1
+      end
+      dest[i] = s / wsum
+    end
+    i = i + 1
+  end
+  return trim_out(dest, #xs)
+end
+
+@doc("Population standard deviation over a sliding window; warmup slots are nil")
+def stddev(values: table, period: number, out)
+  let xs, per, err = prepare_series(values, period, "ta.stddev")
+  if xs == nil then
+    return nil, err
+  end
+  let dest, oerr = resolve_out(out, "ta.stddev")
+  if dest == nil then
+    return nil, oerr
+  end
+  let i = 1
+  while i <= #xs do
+    if i < per then
+      dest[i] = nil
+    else
+      let s = 0.0
+      let j = i - per + 1
+      while j <= i do
+        s = s + xs[j]
+        j = j + 1
+      end
+      let mean = s / per
+      let acc = 0.0
+      j = i - per + 1
+      while j <= i do
+        let d = xs[j] - mean
+        acc = acc + d * d
+        j = j + 1
+      end
+      dest[i] = math.sqrt(acc / per)
+    end
+    i = i + 1
+  end
+  return trim_out(dest, #xs)
+end
+
+@doc("Wilder RSI; first value is at index period+1, earlier slots are nil")
+def rsi(values: table, period: number)
+  let xs, per, err = prepare_series(values, period, "ta.rsi")
+  if xs == nil then
+    return nil, err
+  end
+  let out = {}
+  let i = 1
+  while i <= #xs do
+    out[i] = nil
+    i = i + 1
+  end
+  if #xs <= per then
+    return out
+  end
+  let gain = 0.0
+  let loss = 0.0
+  i = 2
+  while i <= per + 1 do
+    let ch = xs[i] - xs[i - 1]
+    if ch > 0 then
+      gain = gain + ch
+    else
+      loss = loss - ch
+    end
+    i = i + 1
+  end
+  let avg_gain = gain / per
+  let avg_loss = loss / per
+  -- avg_loss 0 => 100; avg_gain 0 and avg_loss > 0 => 0.
+  if avg_loss == 0 then
+    out[per + 1] = 100.0
+  elseif avg_gain == 0 then
+    out[per + 1] = 0.0
+  else
+    out[per + 1] = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+  end
+  i = per + 2
+  while i <= #xs do
+    let ch = xs[i] - xs[i - 1]
+    let g = 0.0
+    let l = 0.0
+    if ch > 0 then
+      g = ch
+    else
+      l = -ch
+    end
+    avg_gain = (avg_gain * (per - 1) + g) / per
+    avg_loss = (avg_loss * (per - 1) + l) / per
+    if avg_loss == 0 then
+      out[i] = 100.0
+    elseif avg_gain == 0 then
+      out[i] = 0.0
+    else
+      out[i] = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+    end
+    i = i + 1
+  end
+  return out
+end
+
+@doc("Bollinger bands: mid is SMA, upper/lower are mid +/- k * population stddev; opts.k defaults to 2")
+def bollinger(values: table, period: number, opts)
+  let mid, merr = sma(values, period)
+  if mid == nil then
+    return nil, merr
+  end
+  let dev, derr = stddev(values, period)
+  if dev == nil then
+    return nil, derr
+  end
+  let k = DEFAULT_BOLLINGER_K
+  if opts ~= nil then
+    if type(opts) ~= "table" then
+      return nil, "ta.bollinger: opts table expected"
+    end
+    if opts.k ~= nil then
+      if not is_finite_number(opts.k) or opts.k < 0 then
+        return nil, "ta.bollinger: k must be a finite number >= 0"
+      end
+      k = opts.k
+    end
+  end
+  let upper = {}
+  let lower = {}
+  let i = 1
+  while i <= #values do
+    if mid[i] == nil then
+      upper[i] = nil
+      lower[i] = nil
+    else
+      upper[i] = mid[i] + k * dev[i]
+      lower[i] = mid[i] - k * dev[i]
+    end
+    i = i + 1
+  end
+  let out = {}
+  out.mid = mid
+  out.upper = upper
+  out.lower = lower
+  return out
+end
+
+
+@doc("MACD: EMA(fast)-EMA(slow), signal EMA of that line, hist = macd-signal; defaults 12/26/9; warmup nil")
+def macd(values: table, fast, slow, signal)
+  let f, ferr = prepare_period(fast, DEFAULT_MACD_FAST, "ta.macd", "fast")
+  if f == nil then
+    return nil, ferr
+  end
+  let s, serr = prepare_period(slow, DEFAULT_MACD_SLOW, "ta.macd", "slow")
+  if s == nil then
+    return nil, serr
+  end
+  let g, gerr = prepare_period(signal, DEFAULT_MACD_SIGNAL, "ta.macd", "signal")
+  if g == nil then
+    return nil, gerr
+  end
+  let xs, _, perr = prepare_series(values, 1, "ta.macd")
+  if xs == nil then
+    return nil, perr
+  end
+  let ef, eferr = ema(xs, f)
+  if ef == nil then
+    return nil, eferr
+  end
+  let es, eserr = ema(xs, s)
+  if es == nil then
+    return nil, eserr
+  end
+  let start = f
+  if s > start then
+    start = s
+  end
+  let line = {}
+  let compact = {}
+  let i = 1
+  while i <= #xs do
+    if i < start or ef[i] == nil or es[i] == nil then
+      line[i] = nil
+    else
+      line[i] = ef[i] - es[i]
+      compact[#compact + 1] = line[i]
+    end
+    i = i + 1
+  end
+  let sig_c, scerr = ema(compact, g)
+  if sig_c == nil then
+    return nil, scerr
+  end
+  let sig = {}
+  let hist = {}
+  i = 1
+  while i <= #xs do
+    sig[i] = nil
+    hist[i] = nil
+    i = i + 1
+  end
+  let j = 1
+  while j <= #compact do
+    let idx = start + j - 1
+    sig[idx] = sig_c[j]
+    if line[idx] ~= nil and sig[idx] ~= nil then
+      hist[idx] = line[idx] - sig[idx]
+    end
+    j = j + 1
+  end
+  let out = {}
+  out.macd = line
+  out.signal = sig
+  out.hist = hist
+  return out
+end
+
+@doc("The greater of three numbers")
+def max3(a: number, b: number, c: number) -> number
+  let m = a
+  if b > m then
+    m = b
+  end
+  if c > m then
+    m = c
+  end
+  return m
+end
+
+@doc("Absolute value of a finite number")
+def abs_num(n: number) -> number
+  if n < 0 then
+    return -n
+  end
+  return n
+end
+
+@doc("Validate three equal-length 1-based finite series (highs, lows, closes)")
+def prepare_hlc(highs, lows, closes, prefix: string)
+  if type(highs) ~= "table" or type(lows) ~= "table" or type(closes) ~= "table" then
+    return nil, nil, nil, prefix .. ": array expected"
+  end
+  if #highs == 0 or #lows == 0 or #closes == 0 then
+    return nil, nil, nil, prefix .. ": empty series"
+  end
+  if #highs ~= #lows or #highs ~= #closes then
+    return nil, nil, nil, prefix .. ": series length mismatch"
+  end
+  let i = 1
+  while i <= #highs do
+    if not is_finite_number(highs[i]) or not is_finite_number(lows[i]) or not is_finite_number(closes[i]) then
+      return nil, nil, nil, prefix .. ": non-number component"
+    end
+    i = i + 1
+  end
+  return highs, lows, closes, nil
+end
+
+@doc("Wilder ATR; first TR is high-low; first value is the SMA of the first period TRs; warmup nil")
+def atr(highs: table, lows: table, closes: table, period)
+  let per, perr = prepare_period(period, DEFAULT_ATR_PERIOD, "ta.atr", "period")
+  if per == nil then
+    return nil, perr
+  end
+  let hs, ls, cs, herr = prepare_hlc(highs, lows, closes, "ta.atr")
+  if hs == nil then
+    return nil, herr
+  end
+  let n = #hs
+  let tr = {}
+  tr[1] = hs[1] - ls[1]
+  let i = 2
+  while i <= n do
+    let hl = hs[i] - ls[i]
+    let hc = abs_num(hs[i] - cs[i - 1])
+    let lc = abs_num(ls[i] - cs[i - 1])
+    tr[i] = max3(hl, hc, lc)
+    i = i + 1
+  end
+  let out = {}
+  i = 1
+  while i <= n do
+    out[i] = nil
+    i = i + 1
+  end
+  if per > n then
+    return out
+  end
+  let s = 0.0
+  i = 1
+  while i <= per do
+    s = s + tr[i]
+    i = i + 1
+  end
+  out[per] = s / per
+  i = per + 1
+  while i <= n do
+    out[i] = (out[i - 1] * (per - 1) + tr[i]) / per
+    i = i + 1
+  end
+  return out
+end
+
+@doc("Validate two equal-length 1-based finite series")
+def prepare_pair(a, b, prefix: string)
+  if type(a) ~= "table" or type(b) ~= "table" then
+    return nil, nil, prefix .. ": array expected"
+  end
+  if #a == 0 or #b == 0 then
+    return nil, nil, prefix .. ": empty series"
+  end
+  if #a ~= #b then
+    return nil, nil, prefix .. ": series length mismatch"
+  end
+  let i = 1
+  while i <= #a do
+    if not is_finite_number(a[i]) or not is_finite_number(b[i]) then
+      return nil, nil, prefix .. ": non-number component"
+    end
+    i = i + 1
+  end
+  return a, b, nil
+end
+
+@doc("Fast stochastic: %K raw, %D SMA of %K; defaults 14/3; zero range is 50; warmup nil")
+def stoch(highs: table, lows: table, closes: table, k_period, d_period)
+  let kp, kerr = prepare_period(k_period, DEFAULT_STOCH_K, "ta.stoch", "k")
+  if kp == nil then
+    return nil, kerr
+  end
+  let dp, derr = prepare_period(d_period, DEFAULT_STOCH_D, "ta.stoch", "d")
+  if dp == nil then
+    return nil, derr
+  end
+  let hs, ls, cs, herr = prepare_hlc(highs, lows, closes, "ta.stoch")
+  if hs == nil then
+    return nil, herr
+  end
+  let n = #hs
+  let kout = {}
+  let dout = {}
+  let i = 1
+  while i <= n do
+    kout[i] = nil
+    dout[i] = nil
+    i = i + 1
+  end
+  i = kp
+  while i <= n do
+    let lo = ls[i - kp + 1]
+    let hi = hs[i - kp + 1]
+    let j = i - kp + 2
+    while j <= i do
+      if ls[j] < lo then
+        lo = ls[j]
+      end
+      if hs[j] > hi then
+        hi = hs[j]
+      end
+      j = j + 1
+    end
+    if hi == lo then
+      -- Midpoint when the window has no range (avoids NaN; documented).
+      kout[i] = 50.0
+    else
+      kout[i] = 100.0 * (cs[i] - lo) / (hi - lo)
+    end
+    i = i + 1
+  end
+  let first_d = kp + dp - 1
+  i = first_d
+  while i <= n do
+    let s = 0.0
+    let j = i - dp + 1
+    while j <= i do
+      s = s + kout[j]
+      j = j + 1
+    end
+    dout[i] = s / dp
+    i = i + 1
+  end
+  let out = {}
+  out.k = kout
+  out.d = dout
+  return out
+end
+
+@doc("On-Balance Volume; first value is 0, then +/- current volume, unchanged on a flat close")
+def obv(closes: table, volumes: table)
+  let cs, vs, err = prepare_pair(closes, volumes, "ta.obv")
+  if cs == nil then
+    return nil, err
+  end
+  let n = #cs
+  let out = {}
+  out[1] = 0.0
+  let i = 2
+  while i <= n do
+    if cs[i] > cs[i - 1] then
+      out[i] = out[i - 1] + vs[i]
+    elif cs[i] < cs[i - 1] then
+      out[i] = out[i - 1] - vs[i]
+    else
+      out[i] = out[i - 1]
+    end
+    i = i + 1
+  end
+  return out
+end
+
+
+@doc("Typical price (high + low + close) / 3")
+def typical_price(h: number, l: number, c: number) -> number
+  return (h + l + c) / 3.0
+end
+
+@doc("Cumulative typical-price VWAP; no session reset; nil when cumulative volume is 0")
+def vwap(highs: table, lows: table, closes: table, volumes: table, out)
+  let hs, ls, cs, herr = prepare_hlc(highs, lows, closes, "ta.vwap")
+  if hs == nil then
+    return nil, herr
+  end
+  if type(volumes) ~= "table" then
+    return nil, "ta.vwap: volumes array expected"
+  end
+  if #volumes ~= #hs then
+    return nil, "ta.vwap: series length mismatch"
+  end
+  let i = 1
+  while i <= #volumes do
+    if not is_finite_number(volumes[i]) then
+      return nil, "ta.vwap: non-number component"
+    end
+    i = i + 1
+  end
+  let dest, oerr = resolve_out(out, "ta.vwap")
+  if dest == nil then
+    return nil, oerr
+  end
+  let pv = 0.0
+  let vv = 0.0
+  i = 1
+  while i <= #hs do
+    pv = pv + typical_price(hs[i], ls[i], cs[i]) * volumes[i]
+    vv = vv + volumes[i]
+    if vv == 0 then
+      dest[i] = nil
+    else
+      dest[i] = pv / vv
+    end
+    i = i + 1
+  end
+  return trim_out(dest, #hs)
+end
+
+@doc("Commodity Channel Index; 0.015 constant; nil warmup and when mean deviation is 0")
+def cci(highs: table, lows: table, closes: table, period, out)
+  if type(period) == "table" then
+    out = period
+    period = nil
+  end
+  let per, perr = prepare_period(period, DEFAULT_CCI_PERIOD, "ta.cci", "period")
+  if per == nil then
+    return nil, perr
+  end
+  let hs, ls, cs, herr = prepare_hlc(highs, lows, closes, "ta.cci")
+  if hs == nil then
+    return nil, herr
+  end
+  let dest, oerr = resolve_out(out, "ta.cci")
+  if dest == nil then
+    return nil, oerr
+  end
+  let n = #hs
+  let tp = {}
+  let i = 1
+  while i <= n do
+    tp[i] = typical_price(hs[i], ls[i], cs[i])
+    i = i + 1
+  end
+  i = 1
+  while i <= n do
+    if i < per then
+      dest[i] = nil
+    else
+      let s = 0.0
+      let j = i - per + 1
+      while j <= i do
+        s = s + tp[j]
+        j = j + 1
+      end
+      let mean = s / per
+      let md = 0.0
+      j = i - per + 1
+      while j <= i do
+        let d = tp[j] - mean
+        if d < 0 then
+          d = -d
+        end
+        md = md + d
+        j = j + 1
+      end
+      md = md / per
+      if md == 0 then
+        dest[i] = nil
+      else
+        dest[i] = (tp[i] - mean) / (CCI_CONSTANT * md)
+      end
+    end
+    i = i + 1
+  end
+  return trim_out(dest, n)
+end
+
+@doc("Donchian channel; returns a table with upper, lower, and middle arrays; warmup slots are nil")
+def donchian(highs: table, lows: table, period, out)
+  if type(period) == "table" then
+    out = period
+    period = nil
+  end
+  let per, perr = prepare_period(period, DEFAULT_DONCHIAN_PERIOD, "ta.donchian", "period")
+  if per == nil then
+    return nil, perr
+  end
+  if type(highs) ~= "table" or type(lows) ~= "table" then
+    return nil, "ta.donchian: array expected"
+  end
+  if #highs == 0 or #lows == 0 then
+    return nil, "ta.donchian: empty series"
+  end
+  if #highs ~= #lows then
+    return nil, "ta.donchian: series length mismatch"
+  end
+  let i = 1
+  while i <= #highs do
+    if not is_finite_number(highs[i]) or not is_finite_number(lows[i]) then
+      return nil, "ta.donchian: non-number component"
+    end
+    i = i + 1
+  end
+  let bag = {}
+  if type(out) == "table" then
+    if type(out.out) == "table" then
+      bag = out.out
+    else
+      bag = out
+    end
+  elseif out ~= nil then
+    return nil, "ta.donchian: out must be a table"
+  end
+  let upper, uerr = resolve_out(bag.upper, "ta.donchian")
+  if upper == nil then
+    return nil, uerr
+  end
+  let lower, lerr = resolve_out(bag.lower, "ta.donchian")
+  if lower == nil then
+    return nil, lerr
+  end
+  let middle, merr = resolve_out(bag.middle, "ta.donchian")
+  if middle == nil then
+    return nil, merr
+  end
+  let n = #highs
+  i = 1
+  while i <= n do
+    if i < per then
+      upper[i] = nil
+      lower[i] = nil
+      middle[i] = nil
+    else
+      let hi = highs[i - per + 1]
+      let lo = lows[i - per + 1]
+      let j = i - per + 2
+      while j <= i do
+        if highs[j] > hi then
+          hi = highs[j]
+        end
+        if lows[j] < lo then
+          lo = lows[j]
+        end
+        j = j + 1
+      end
+      upper[i] = hi
+      lower[i] = lo
+      middle[i] = (hi + lo) / 2.0
+    end
+    i = i + 1
+  end
+  bag.upper = trim_out(upper, n)
+  bag.lower = trim_out(lower, n)
+  bag.middle = trim_out(middle, n)
+  return bag
+end
+
+@doc("Map one CSV row to an OHLCV record using name or 1-based index selectors")
+def row_to_bar(row, sel, index: number)
+  if type(row) ~= "table" then
+    return nil, "ta.ohlcv_from_csv: row table expected at " .. tostring(index)
+  end
+  let bar = {}
+  let fields = { "open", "high", "low", "close", "volume", "time" }
+  let f = 1
+  while f <= #fields do
+    let name = fields[f]
+    let key = sel[name]
+    if key ~= nil and row[key] ~= nil and row[key] ~= "" then
+      if name == "time" and type(row[key]) == "string" then
+        bar.time = row[key]
+      else
+        let n, nerr = to_finite_number(row[key], "ta.ohlcv_from_csv")
+        if n == nil then
+          return nil, nerr .. " at " .. tostring(index)
+        end
+        bar[name] = n
+      end
+    end
+    f = f + 1
+  end
+  if bar.close == nil then
+    return nil, "ta.ohlcv_from_csv: close is required at " .. tostring(index)
+  end
+  return bar
+end
+
+@doc("Selectors for named header records or 1-based array rows")
+def ohlcv_selectors(row, opts)
+  let sel = {}
+  if type(row.close) ~= "nil" or type(row.Close) ~= "nil" or type(row.open) ~= "nil" then
+    sel.open = opts.open
+    if sel.open == nil then
+      if row.open ~= nil then
+        sel.open = "open"
+      elseif row.Open ~= nil then
+        sel.open = "Open"
+      end
+    end
+    sel.high = opts.high
+    if sel.high == nil then
+      if row.high ~= nil then
+        sel.high = "high"
+      elseif row.High ~= nil then
+        sel.high = "High"
+      end
+    end
+    sel.low = opts.low
+    if sel.low == nil then
+      if row.low ~= nil then
+        sel.low = "low"
+      elseif row.Low ~= nil then
+        sel.low = "Low"
+      end
+    end
+    sel.close = opts.close
+    if sel.close == nil then
+      if row.close ~= nil then
+        sel.close = "close"
+      elseif row.Close ~= nil then
+        sel.close = "Close"
+      end
+    end
+    sel.volume = opts.volume
+    if sel.volume == nil then
+      if row.volume ~= nil then
+        sel.volume = "volume"
+      elseif row.Volume ~= nil then
+        sel.volume = "Volume"
+      end
+    end
+    sel.time = opts.time
+    if sel.time == nil then
+      if row.time ~= nil then
+        sel.time = "time"
+      elseif row.date ~= nil then
+        sel.time = "date"
+      elseif row.Time ~= nil then
+        sel.time = "Time"
+      elseif row.Date ~= nil then
+        sel.time = "Date"
+      end
+    end
+    return sel
+  end
+  sel.open = opts.open
+  if sel.open == nil then
+    sel.open = 1
+  end
+  sel.high = opts.high
+  if sel.high == nil then
+    sel.high = 2
+  end
+  sel.low = opts.low
+  if sel.low == nil then
+    sel.low = 3
+  end
+  sel.close = opts.close
+  if sel.close == nil then
+    sel.close = 4
+  end
+  sel.volume = opts.volume
+  if sel.volume == nil then
+    sel.volume = 5
+  end
+  sel.time = opts.time
+  return sel
+end
+
+@doc("Parse OHLCV CSV text with csv.parse; default header=true; close is required")
+def ohlcv_from_csv(text: string, opts)
+  if type(text) ~= "string" then
+    return nil, "ta.ohlcv_from_csv: text expected"
+  end
+  let bag = opts
+  if bag == nil then
+    bag = {}
+  elseif type(bag) ~= "table" then
+    return nil, "ta.ohlcv_from_csv: opts table expected"
+  end
+  let parse_opts = {}
+  parse_opts.delimiter = bag.delimiter
+  if bag.header == nil then
+    parse_opts.header = true
+  else
+    parse_opts.header = bag.header
+  end
+  let csv = require("csv")
+  let ok, rows = pcall(csv.parse, text, parse_opts)
+  if not ok then
+    return nil, "ta.ohlcv_from_csv: " .. tostring(rows)
+  end
+  if type(rows) ~= "table" then
+    return nil, "ta.ohlcv_from_csv: parse failed"
+  end
+  if #rows == 0 then
+    return {}
+  end
+  let sel = ohlcv_selectors(rows[1], bag)
+  let out = {}
+  let i = 1
+  while i <= #rows do
+    let bar, berr = row_to_bar(rows[i], sel, i)
+    if bar == nil then
+      return nil, berr
+    end
+    out[i] = bar
+    i = i + 1
+  end
+  return out
+end
+
+@doc("Collect a named numeric field from an array of bar records into a new series")
+def column(bars: table, name: string)
+  if type(bars) ~= "table" then
+    return nil, "ta.column: array expected"
+  end
+  if type(name) ~= "string" then
+    return nil, "ta.column: field name expected"
+  end
+  let out = {}
+  let i = 1
+  while i <= #bars do
+    let bar = bars[i]
+    if type(bar) ~= "table" then
+      return nil, "ta.column: record expected at " .. tostring(i)
+    end
+    let v, verr = to_finite_number(bar[name], "ta.column")
+    if v == nil then
+      return nil, verr .. " at " .. tostring(i)
+    end
+    out[i] = v
+    i = i + 1
+  end
+  return out
+end
+
+let M = {}
+M.sma = sma
+M.ema = ema
+M.wma = wma
+M.stddev = stddev
+M.rsi = rsi
+M.bollinger = bollinger
+M.macd = macd
+M.atr = atr
+M.stoch = stoch
+M.obv = obv
+M.vwap = vwap
+M.cci = cci
+M.donchian = donchian
+M.ohlcv_from_csv = ohlcv_from_csv
+M.column = column
+M.DEFAULT_RSI_PERIOD = DEFAULT_RSI_PERIOD
+M.DEFAULT_BOLLINGER_K = DEFAULT_BOLLINGER_K
+M.DEFAULT_MACD_FAST = DEFAULT_MACD_FAST
+M.DEFAULT_MACD_SLOW = DEFAULT_MACD_SLOW
+M.DEFAULT_MACD_SIGNAL = DEFAULT_MACD_SIGNAL
+M.DEFAULT_ATR_PERIOD = DEFAULT_ATR_PERIOD
+M.DEFAULT_STOCH_K = DEFAULT_STOCH_K
+M.DEFAULT_STOCH_D = DEFAULT_STOCH_D
+M.DEFAULT_CCI_PERIOD = DEFAULT_CCI_PERIOD
+M.DEFAULT_DONCHIAN_PERIOD = DEFAULT_DONCHIAN_PERIOD
+M.CCI_CONSTANT = CCI_CONSTANT
+return M

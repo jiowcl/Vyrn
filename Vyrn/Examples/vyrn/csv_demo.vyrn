@@ -1,0 +1,11 @@
+-- @compile-safe
+-- vyrn: 12
+-- Offline demo for require("csv") (lib 1.11.0). RFC 4180 parse / stringify.
+let csv = require("csv")
+let dq = string.char(34)
+let text = "name,city\nAda," .. dq .. "Paris, FR" .. dq .. "\nBob,Taipei\n"
+let rows = csv.parse(text, { header = true })
+print(rows[1].name, rows[1].city)
+print(rows[2].name, rows[2].city)
+let out = csv.stringify(rows, { header = { "name", "city" }, newline = "\n" })
+print(out)

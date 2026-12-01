@@ -1,0 +1,44 @@
+-- vyrn: 12
+-- Offline SMA-crossover paper backtest (1.7.19, lib 1.17.0).
+-- Uses lib/ta and lib/backtest on an inline sample. No network and no broker.
+-- Not financial advice.
+
+assert(type(math) == "table")
+let ta = require("ta")
+let bt = require("backtest")
+
+let text = "open,high,low,close\n1,1,1,1\n2,2,1,2\n3,3,2,3\n4,4,3,4\n5,5,4,5\n4,5,3,4\n3,4,2,3\n2,3,1,2\n"
+let bars, berr = ta.ohlcv_from_csv(text)
+assert(bars, berr)
+let closes, cerr = ta.column(bars, "close")
+assert(closes, cerr)
+let fast, ferr = ta.sma(closes, 2)
+assert(fast, ferr)
+let slow, serr = ta.sma(closes, 3)
+assert(slow, serr)
+
+def crossover(ctx, i, bar)
+  if fast[i] == nil or slow[i] == nil then
+    return
+  end
+  let prev_fast = fast[i - 1]
+  let prev_slow = slow[i - 1]
+  if ctx.position == 0 and fast[i] > slow[i] then
+    if prev_fast == nil or prev_slow == nil or prev_fast <= prev_slow then
+      ctx.buy(1)
+    end
+  end
+  if ctx.position > 0 and fast[i] < slow[i] then
+    if prev_fast ~= nil and prev_slow ~= nil and prev_fast >= prev_slow then
+      ctx.close()
+    end
+  end
+end
+
+let r, rerr = bt.run(bars, crossover, { cash = 100 })
+assert(r, rerr)
+print("trades", #r.trades)
+print("final", r.final_equity)
+print("return_pct", r.return_pct)
+print("sharpe", r.sharpe)
+print("profit_factor", r.profit_factor)

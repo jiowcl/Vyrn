@@ -1,0 +1,340 @@
+-- vyrn: 12
+-- RFC 4180 CSV parse / stringify (lib 1.11.0).
+-- Not part of the product stdlib. Load with require("csv").
+-- Parse accepts LF, CR, or CRLF record separators. stringify defaults to CRLF.
+-- Quoted fields, doubled quotes, embedded newlines, and a custom delimiter are supported.
+-- opts.header = true maps the first row to record tables; a string array names columns
+-- without consuming a header row. header=true uses sorted keys on stringify.
+
+const DEFAULT_DELIMITER: string = ","
+const DEFAULT_NEWLINE: string = "\r\n"
+const QUOTE: string = "\""
+
+@doc("True when v is a non-empty table used as an options bag")
+def as_opts(opts) -> table
+  if opts == nil then
+    return {}
+  end
+  if type(opts) ~= "table" then
+    error("csv: options table expected")
+  end
+  return opts
+end
+
+@doc("Single-character field delimiter from opts (default comma)")
+def opt_delimiter(opts: table) -> string
+  let d = opts.delimiter
+  if d == nil then
+    return DEFAULT_DELIMITER
+  end
+  if type(d) ~= "string" or #d ~= 1 then
+    error("csv: delimiter must be a single-character string")
+  end
+  if d == QUOTE or d == "\n" or d == "\r" then
+    error("csv: delimiter cannot be a quote or newline")
+  end
+  return d
+end
+
+@doc("Record separator for stringify (default CRLF)")
+def opt_newline(opts: table) -> string
+  let nl = opts.newline
+  if nl == nil then
+    return DEFAULT_NEWLINE
+  end
+  if type(nl) ~= "string" or (nl ~= "\n" and nl ~= "\r\n" and nl ~= "\r") then
+    error("csv: newline must be LF, CR, or CRLF")
+  end
+  return nl
+end
+
+@doc("Sorted string keys of a record table (stable when header=true)")
+def record_keys(rec: table)
+  let keys = {}
+  for k, _v in pairs(rec) do
+    if type(k) == "string" then
+      table.insert(keys, k)
+    end
+  end
+  table.sort(keys)
+  return keys
+end
+
+@doc("True when row looks like a list of fields rather than a named record")
+def is_array_row(row: table) -> bool
+  if type(row) ~= "table" then
+    return false
+  end
+  let n = #row
+  if n > 0 then
+    return true
+  end
+  return false
+end
+
+@doc("Header name list from opts, or nil when rows stay arrays")
+def header_names(opts: table, rows: table)
+  let h = opts.header
+  if h == nil or h == false then
+    return nil, false
+  end
+  if type(h) == "table" then
+    let names = {}
+    let i = 1
+    while i <= #h do
+      table.insert(names, tostring(h[i]))
+      i = i + 1
+    end
+    return names, false
+  end
+  if h then
+    if type(rows) == "table" and #rows >= 1 then
+      let first = rows[1]
+      if type(first) == "table" then
+        if #first == 0 then
+          return record_keys(first), true
+        end
+      end
+    end
+  end
+  return nil, false
+end
+
+@doc("Convert one field to a string; nil becomes empty")
+def field_to_string(v) -> string
+  if v == nil then
+    return ""
+  end
+  return tostring(v)
+end
+
+@doc("True when a field must be quoted per RFC 4180")
+def needs_quotes(s: string, delim: string) -> bool
+  if string.find(s, QUOTE, 1, true) ~= nil then
+    return true
+  end
+  if string.find(s, delim, 1, true) ~= nil then
+    return true
+  end
+  if string.find(s, "\n", 1, true) ~= nil then
+    return true
+  end
+  if string.find(s, "\r", 1, true) ~= nil then
+    return true
+  end
+  return false
+end
+
+@doc("Quote a field, doubling internal quotes")
+def escape_field(s: string, delim: string) -> string
+  if not needs_quotes(s, delim) then
+    return s
+  end
+  let out = QUOTE
+  let i = 1
+  while i <= #s do
+    let ch = string.sub(s, i, i)
+    if ch == QUOTE then
+      out = out .. QUOTE .. QUOTE
+    else
+      out = out .. ch
+    end
+    i = i + 1
+  end
+  return out .. QUOTE
+end
+
+@doc("Turn a finished field list into a record table using header names")
+def row_to_record(fields: table, names: table) -> table
+  let rec = {}
+  let i = 1
+  while i <= #names do
+    let key = names[i]
+    if i <= #fields then
+      rec[key] = fields[i]
+    else
+      rec[key] = ""
+    end
+    i = i + 1
+  end
+  return rec
+end
+
+@doc("Parse RFC 4180 CSV text; returns an array of rows or header records")
+def parse(text: string, opts) -> table
+  if type(text) ~= "string" then
+    error("csv.parse: string expected")
+  end
+  opts = as_opts(opts)
+  let delim = opt_delimiter(opts)
+  let rows = {}
+  let fields = {}
+  let field = ""
+  let in_quotes = false
+  let started = false
+  let i = 1
+  let n = #text
+  while i <= n do
+    let ch = string.sub(text, i, i)
+    if in_quotes then
+      started = true
+      if ch == QUOTE then
+        let nxt = ""
+        if i + 1 <= n then
+          nxt = string.sub(text, i + 1, i + 1)
+        end
+        if nxt == QUOTE then
+          field = field .. QUOTE
+          i = i + 2
+          continue
+        end
+        in_quotes = false
+        i = i + 1
+        continue
+      end
+      field = field .. ch
+      i = i + 1
+      continue
+    end
+    if ch == QUOTE then
+      in_quotes = true
+      started = true
+      i = i + 1
+      continue
+    end
+    if ch == delim then
+      table.insert(fields, field)
+      field = ""
+      started = true
+      i = i + 1
+      continue
+    end
+    if ch == "\r" or ch == "\n" then
+      if ch == "\r" and i + 1 <= n and string.sub(text, i + 1, i + 1) == "\n" then
+        i = i + 1
+      end
+      table.insert(fields, field)
+      field = ""
+      table.insert(rows, fields)
+      fields = {}
+      started = false
+      i = i + 1
+      continue
+    end
+    field = field .. ch
+    started = true
+    i = i + 1
+  end
+  if in_quotes then
+    error("csv.parse: unterminated quoted field")
+  end
+  if started or #fields > 0 then
+    table.insert(fields, field)
+    table.insert(rows, fields)
+  end
+  let h = opts.header
+  if h == nil or h == false then
+    return rows
+  end
+  if #rows == 0 then
+    return rows
+  end
+  let names = {}
+  let data_start = 1
+  if type(h) == "table" then
+    let k = 1
+    while k <= #h do
+      table.insert(names, tostring(h[k]))
+      k = k + 1
+    end
+  else
+    names = rows[1]
+    data_start = 2
+  end
+  let out = {}
+  let r = data_start
+  while r <= #rows do
+    table.insert(out, row_to_record(rows[r], names))
+    r = r + 1
+  end
+  return out
+end
+
+@doc("Write one row of fields")
+def write_array_row(parts: table, row: table, delim: string)
+  let i = 1
+  let n = #row
+  let line = ""
+  while i <= n do
+    if i > 1 then
+      line = line .. delim
+    end
+    line = line .. escape_field(field_to_string(row[i]), delim)
+    i = i + 1
+  end
+  table.insert(parts, line)
+end
+
+@doc("Write one record using a name list")
+def write_record_row(parts: table, rec: table, names: table, delim: string)
+  let i = 1
+  let line = ""
+  while i <= #names do
+    if i > 1 then
+      line = line .. delim
+    end
+    line = line .. escape_field(field_to_string(rec[names[i]]), delim)
+    i = i + 1
+  end
+  table.insert(parts, line)
+end
+
+@doc("Serialize rows or records to RFC 4180 CSV text")
+def stringify(rows: table, opts) -> string
+  if type(rows) ~= "table" then
+    error("csv.stringify: rows table expected")
+  end
+  opts = as_opts(opts)
+  let delim = opt_delimiter(opts)
+  let nl = opt_newline(opts)
+  let names, write_header = header_names(opts, rows)
+  let parts = {}
+  if type(names) == "table" then
+    if write_header or type(opts.header) == "table" then
+      write_array_row(parts, names, delim)
+    end
+    let r = 1
+    while r <= #rows do
+      let row = rows[r]
+      if type(row) ~= "table" then
+        error("csv.stringify: each row must be a table")
+      end
+      if is_array_row(row) then
+        write_array_row(parts, row, delim)
+      else
+        write_record_row(parts, row, names, delim)
+      end
+      r = r + 1
+    end
+  else
+    let r = 1
+    while r <= #rows do
+      let row = rows[r]
+      if type(row) ~= "table" then
+        error("csv.stringify: each row must be a table")
+      end
+      write_array_row(parts, row, delim)
+      r = r + 1
+    end
+  end
+  if #parts == 0 then
+    return ""
+  end
+  let out = table.concat(parts, nl)
+  return out .. nl
+end
+
+let M = {}
+M.parse = parse
+M.stringify = stringify
+return M

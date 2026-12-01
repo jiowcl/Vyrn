@@ -1,0 +1,765 @@
+-- vyrn: 12
+-- Single-symbol paper backtest skeleton (lib 1.19.0 / product 1.7.22).
+-- Pure Vyrn; no native deps and no network. Not part of the product stdlib.
+-- Load with require("backtest").
+--
+-- This is not financial advice. It never talks to a broker.
+--
+-- Contract:
+--   - bars is a 1-based array of records with finite open and close
+--     (the shape produced by ta.ohlcv_from_csv; high/low/volume optional).
+--     high and low are required when a stop-loss or take-profit is active.
+--   - Oldest bar first. Inputs are never mutated.
+--   - strategy(ctx, i, bar) may call ctx.buy(qty [, levels]),
+--     ctx.sell(qty [, levels]), or ctx.close().
+--   - Orders queue during the bar and fill at the *next* bar's open.
+--     An order placed on the last bar expires unfilled.
+--   - Default is long or flat only. opts.allow_short (default false) lets
+--     ctx.sell open or extend a short, or flip a long by selling more than
+--     the current position.
+--   - Optional levels.stop_loss / levels.take_profit are prices. They are
+--     checked intrabar on high/low starting the bar *after* the entry fill.
+--     If both are touched in the same bar, the stop is filled first
+--     (conservative). A gap through the level fills at that bar's open.
+--   - fee_rate is a fraction of fill notional, paid in cash at fill time.
+--   - Equity is marked at each bar's close after that bar's open fill
+--     and any stop or take-profit fill.
+--   - Result adds trade_count and win_rate_pct for closed round trips
+--     (position returning to flat, or flipping sign).
+--   - Result also adds sharpe and profit_factor without changing older fields.
+--     sharpe uses per-bar equity simple returns (risk-free 0) and the sample
+--     standard deviation (divide by n-1). It is not annualized unless
+--     opts.periods_per_year is a finite number > 0, in which case the ratio is
+--     multiplied by sqrt(periods_per_year). nil when fewer than 2 returns or
+--     the deviation is 0 (including a flat equity curve).
+--     profit_factor is gross profit / gross loss over closed round trips, or
+--     nil when there is no closed losing trip (no trades, or all wins).
+--   - sweep(bars, make_strategy, grid [, opts]) runs run() once for every
+--     combination in grid (param name -> array of values). Parameter names
+--     are sorted; values stay in the given order (last name varies fastest).
+--     make_strategy(params) must return a strategy function. Each row is
+--     {params=, result=}. opts.sort_by (a result field such as "return_pct"
+--     or "sharpe") optionally sorts the rows; opts.descending defaults to
+--     true; nil or non-finite metrics sort last. opts.max_combos (default
+--     10000) is a cap: more combinations return nil, err without running.
+--     Sweep-only keys are ignored by run(); the rest of opts (cash,
+--     fee_rate, allow_short, periods_per_year) are forwarded.
+--   - Result also adds max_consecutive_losses and avg_bars_held without
+--     changing older fields. max_consecutive_losses is the longest run of
+--     closed trips with pnl < 0 (0 when there are no closed losses).
+--     avg_bars_held is the mean of (exit fill index - entry fill index)
+--     over closed trips, or nil when trade_count is 0. A scratch (pnl == 0)
+--     breaks a loss streak but still counts toward bars held.
+--   - trades_to_csv(result [, opts]) writes result.trades as CSV via
+--     require("csv").stringify. Default columns are index, side, qty,
+--     price, fee. opts.delimiter and opts.newline are forwarded;
+--     opts.header overrides the default column list.
+--   - Success returns a result table (run) or a row array (sweep);
+--     failure returns nil, err string.
+
+assert(type(math) == "table")
+
+const DEFAULT_CASH: number = 10000
+const DEFAULT_FEE_RATE: number = 0
+const DEFAULT_MAX_COMBOS: number = 10000
+
+@doc("True when n is a finite number (not NaN or Inf)")
+def is_finite_number(n) -> bool
+  if type(n) ~= "number" then
+    return false
+  end
+  if n ~= n then
+    return false
+  end
+  if n == math.huge or n == -math.huge then
+    return false
+  end
+  return true
+end
+
+@doc("Read a required finite named price from a bar record")
+def bar_price(bar, name: string, index: number)
+  if type(bar) ~= "table" then
+    return nil, "backtest.run: bar record expected at " .. tostring(index)
+  end
+  let p = bar[name]
+  if not is_finite_number(p) then
+    return nil, "backtest.run: finite " .. name .. " expected at " .. tostring(index)
+  end
+  return p
+end
+
+@doc("Optional stop-loss and take-profit prices from a levels table")
+def parse_levels(levels)
+  if levels == nil then
+    return nil, nil, nil
+  end
+  if type(levels) ~= "table" then
+    return nil, nil, "backtest.run: levels table expected"
+  end
+  let sl = levels.stop_loss
+  let tp = levels.take_profit
+  if sl ~= nil and not is_finite_number(sl) then
+    return nil, nil, "backtest.run: stop_loss must be a finite number"
+  end
+  if tp ~= nil and not is_finite_number(tp) then
+    return nil, nil, "backtest.run: take_profit must be a finite number"
+  end
+  return sl, tp, nil
+end
+
+@doc("Append a fill to the trade list")
+def record_trade(st: table, index: number, side: string, qty: number, price: number, fee: number)
+  let tr = {}
+  tr.index = index
+  tr.side = side
+  tr.qty = qty
+  tr.price = price
+  tr.fee = fee
+  st.trades[#st.trades + 1] = tr
+end
+
+@doc("Count a closed round trip; a win is cash after the close above cash before the open")
+def record_trip(st: table, cash_at_close: number, close_index: number)
+  st.trip_count = st.trip_count + 1
+  let pnl = cash_at_close - st.trip_start_cash
+  if cash_at_close > st.trip_start_cash then
+    st.trip_wins = st.trip_wins + 1
+  end
+  if pnl > 0 then
+    st.gross_profit = st.gross_profit + pnl
+    st.loss_streak = 0
+  elseif pnl < 0 then
+    st.gross_loss = st.gross_loss - pnl
+    st.loss_streak = st.loss_streak + 1
+    if st.loss_streak > st.max_loss_streak then
+      st.max_loss_streak = st.loss_streak
+    end
+  else
+    st.loss_streak = 0
+  end
+  if st.entry_index ~= nil then
+    st.bars_held_sum = st.bars_held_sum + (close_index - st.entry_index)
+  end
+end
+
+@doc("Cash if the previous position were flattened at price, before opening any remainder")
+def cash_at_flat(cash_before: number, old_pos: number, price: number, fee_rate: number) -> number
+  if old_pos > 0 then
+    return cash_before + old_pos * price - old_pos * price * fee_rate
+  end
+  let q = -old_pos
+  return cash_before - q * price - q * price * fee_rate
+end
+
+@doc("Apply a buy or sell fill, update round-trip stats, and return nil, err on failure")
+def apply_fill(st: table, side: string, qty: number, price: number, index: number)
+  let old_pos = st.position
+  let cash_before = st.cash
+  let fee = qty * price * st.fee_rate
+  if side == "buy" then
+    let cost = qty * price + fee
+    if cost > st.cash then
+      return nil, "backtest.run: insufficient cash at " .. tostring(index)
+    end
+    st.cash = st.cash - cost
+    st.position = st.position + qty
+  else
+    if not st.allow_short then
+      if qty > st.position then
+        return nil, "backtest.run: sell qty exceeds position at " .. tostring(index)
+      end
+    end
+    st.cash = st.cash + qty * price - fee
+    st.position = st.position - qty
+  end
+  record_trade(st, index, side, qty, price, fee)
+  let new_pos = st.position
+  if old_pos == 0 then
+    if new_pos ~= 0 then
+      st.trip_start_cash = cash_before
+      st.entry_index = index
+    end
+  elseif new_pos == 0 then
+    record_trip(st, st.cash, index)
+    st.entry_index = nil
+    st.stop_loss = nil
+    st.take_profit = nil
+  else
+    let flip = false
+    if old_pos > 0 then
+      if new_pos < 0 then
+        flip = true
+      end
+    else
+      if new_pos > 0 then
+        flip = true
+      end
+    end
+    if flip then
+      record_trip(st, cash_at_flat(cash_before, old_pos, price, st.fee_rate), index)
+      st.trip_start_cash = cash_at_flat(cash_before, old_pos, price, st.fee_rate)
+      st.entry_index = index
+    end
+  end
+  return true
+end
+
+@doc("Fill a pending order at this bar's open and attach any new stop or take-profit")
+def fill_pending(st: table, open_px: number, index: number)
+  let o = st.pending
+  if o == nil then
+    return true
+  end
+  st.pending = nil
+  let ok, err = apply_fill(st, o.side, o.qty, open_px, index)
+  if ok == nil then
+    return nil, err
+  end
+  if st.position ~= 0 then
+    if o.stop_loss ~= nil then
+      st.stop_loss = o.stop_loss
+    end
+    if o.take_profit ~= nil then
+      st.take_profit = o.take_profit
+    end
+  end
+  return true
+end
+
+@doc("Intrabar stop-loss or take-profit from the bar after entry; stop wins if both are touched")
+def check_stops(st: table, bar: table, open_px: number, index: number)
+  if st.position == 0 then
+    return true
+  end
+  if st.entry_index == nil or index <= st.entry_index then
+    return true
+  end
+  if st.stop_loss == nil and st.take_profit == nil then
+    return true
+  end
+  let hi, herr = bar_price(bar, "high", index)
+  if hi == nil then
+    return nil, herr
+  end
+  let lo, lerr = bar_price(bar, "low", index)
+  if lo == nil then
+    return nil, lerr
+  end
+  let stop_hit = false
+  let tp_hit = false
+  let side = "sell"
+  let qty = st.position
+  if st.position < 0 then
+    side = "buy"
+    qty = -st.position
+    if st.stop_loss ~= nil then
+      if hi >= st.stop_loss then
+        stop_hit = true
+      end
+    end
+    if st.take_profit ~= nil then
+      if lo <= st.take_profit then
+        tp_hit = true
+      end
+    end
+  else
+    if st.stop_loss ~= nil then
+      if lo <= st.stop_loss then
+        stop_hit = true
+      end
+    end
+    if st.take_profit ~= nil then
+      if hi >= st.take_profit then
+        tp_hit = true
+      end
+    end
+  end
+  let fill_px = nil
+  if stop_hit then
+    fill_px = st.stop_loss
+    if st.position > 0 then
+      if open_px < fill_px then
+        fill_px = open_px
+      end
+    else
+      if open_px > fill_px then
+        fill_px = open_px
+      end
+    end
+  elseif tp_hit then
+    fill_px = st.take_profit
+    if st.position > 0 then
+      if open_px > fill_px then
+        fill_px = open_px
+      end
+    else
+      if open_px < fill_px then
+        fill_px = open_px
+      end
+    end
+  end
+  if fill_px == nil then
+    return true
+  end
+  st.pending = nil
+  return apply_fill(st, side, qty, fill_px, index)
+end
+
+@doc("Peak-to-trough drawdown of an equity series, as a percent of the peak")
+def max_drawdown_pct(equity: table) -> number
+  let peak = equity[1]
+  let max_dd = 0.0
+  let i = 1
+  while i <= #equity do
+    let eq = equity[i]
+    if eq > peak then
+      peak = eq
+    end
+    if peak > 0 then
+      let dd = (peak - eq) / peak * 100.0
+      if dd > max_dd then
+        max_dd = dd
+      end
+    end
+    i = i + 1
+  end
+  return max_dd
+end
+
+@doc("Sample Sharpe of per-bar equity simple returns (rf=0); optional periods_per_year annualizes; else nil")
+def sharpe_from_equity(equity: table, periods_per_year)
+  let rets = {}
+  let i = 2
+  while i <= #equity do
+    let prev = equity[i - 1]
+    let cur = equity[i]
+    if is_finite_number(prev) and is_finite_number(cur) and prev > 0 then
+      rets[#rets + 1] = (cur - prev) / prev
+    end
+    i = i + 1
+  end
+  if #rets < 2 then
+    return nil
+  end
+  let sum = 0.0
+  i = 1
+  while i <= #rets do
+    sum = sum + rets[i]
+    i = i + 1
+  end
+  let mean = sum / #rets
+  let acc = 0.0
+  i = 1
+  while i <= #rets do
+    let d = rets[i] - mean
+    acc = acc + d * d
+    i = i + 1
+  end
+  let dev = math.sqrt(acc / (#rets - 1))
+  if dev == 0 then
+    return nil
+  end
+  let ratio = mean / dev
+  if periods_per_year ~= nil then
+    ratio = ratio * math.sqrt(periods_per_year)
+  end
+  return ratio
+end
+
+@doc("Default trades_to_csv column names")
+def trade_csv_header()
+  return { "index", "side", "qty", "price", "fee" }
+end
+
+@doc("Serialize result.trades to CSV; default columns index, side, qty, price, fee")
+def trades_to_csv(result, opts)
+  if type(result) ~= "table" or type(result.trades) ~= "table" then
+    return nil, "backtest.trades_to_csv: result with a trades array expected"
+  end
+  if opts == nil then
+    opts = {}
+  elseif type(opts) ~= "table" then
+    return nil, "backtest.trades_to_csv: opts table expected"
+  end
+  -- require before allocating csv_bag: a later require can reuse a register
+  -- and would otherwise clobber the options table (observed as a string).
+  let csv_mod = require("csv")
+  let names = opts.header
+  if names == nil then
+    names = trade_csv_header()
+  end
+  let csv_bag = { header = names, delimiter = opts.delimiter, newline = opts.newline }
+  return csv_mod.stringify(result.trades, csv_bag)
+end
+
+@doc("Paper-trade one symbol over OHLCV bars; next-open fills; optional short and stops. Not financial advice")
+def run(bars: table, strategy, opts)
+  if type(bars) ~= "table" then
+    return nil, "backtest.run: bars array expected"
+  end
+  if #bars == 0 then
+    return nil, "backtest.run: empty bars"
+  end
+  if type(strategy) ~= "function" then
+    return nil, "backtest.run: strategy function expected"
+  end
+  let bag = opts
+  if bag == nil then
+    bag = {}
+  elseif type(bag) ~= "table" then
+    return nil, "backtest.run: opts table expected"
+  end
+  let cash = bag.cash
+  if cash == nil then
+    cash = DEFAULT_CASH
+  end
+  if not is_finite_number(cash) or cash <= 0 then
+    return nil, "backtest.run: cash must be a finite number > 0"
+  end
+  let fee_rate = bag.fee_rate
+  if fee_rate == nil then
+    fee_rate = DEFAULT_FEE_RATE
+  end
+  if not is_finite_number(fee_rate) or fee_rate < 0 then
+    return nil, "backtest.run: fee_rate must be a finite number >= 0"
+  end
+  let periods_per_year = bag.periods_per_year
+  if periods_per_year ~= nil then
+    if not is_finite_number(periods_per_year) or periods_per_year <= 0 then
+      return nil, "backtest.run: periods_per_year must be a finite number > 0"
+    end
+  end
+
+  let st = {}
+  st.cash = cash
+  st.position = 0
+  st.pending = nil
+  st.err = nil
+  st.fee_rate = fee_rate
+  st.allow_short = false
+  if bag.allow_short then
+    st.allow_short = true
+  end
+  st.trades = {}
+  st.trip_count = 0
+  st.trip_wins = 0
+  st.gross_profit = 0.0
+  st.gross_loss = 0.0
+  st.trip_start_cash = cash
+  st.entry_index = nil
+  st.bars_held_sum = 0.0
+  st.loss_streak = 0
+  st.max_loss_streak = 0
+  st.stop_loss = nil
+  st.take_profit = nil
+  let initial = cash
+
+  def buy(qty, levels)
+    if st.err ~= nil then
+      return nil, st.err
+    end
+    if not is_finite_number(qty) or qty <= 0 then
+      st.err = "backtest.run: buy qty must be a finite number > 0"
+      return nil, st.err
+    end
+    if st.pending ~= nil then
+      st.err = "backtest.run: an order is already pending"
+      return nil, st.err
+    end
+    if st.position > 0 then
+      st.err = "backtest.run: already long"
+      return nil, st.err
+    end
+    let sl, tp, lerr = parse_levels(levels)
+    if lerr ~= nil then
+      st.err = lerr
+      return nil, st.err
+    end
+    let o = {}
+    o.side = "buy"
+    o.qty = qty
+    o.stop_loss = sl
+    o.take_profit = tp
+    st.pending = o
+    return true
+  end
+
+  def sell(qty, levels)
+    if st.err ~= nil then
+      return nil, st.err
+    end
+    if not is_finite_number(qty) or qty <= 0 then
+      st.err = "backtest.run: sell qty must be a finite number > 0"
+      return nil, st.err
+    end
+    if st.pending ~= nil then
+      st.err = "backtest.run: an order is already pending"
+      return nil, st.err
+    end
+    if not st.allow_short then
+      if qty > st.position then
+        st.err = "backtest.run: sell would go short"
+        return nil, st.err
+      end
+    end
+    let sl, tp, lerr = parse_levels(levels)
+    if lerr ~= nil then
+      st.err = lerr
+      return nil, st.err
+    end
+    let o = {}
+    o.side = "sell"
+    o.qty = qty
+    o.stop_loss = sl
+    o.take_profit = tp
+    st.pending = o
+    return true
+  end
+
+  def close()
+    if st.err ~= nil then
+      return nil, st.err
+    end
+    if st.pending ~= nil then
+      st.err = "backtest.run: an order is already pending"
+      return nil, st.err
+    end
+    if st.position == 0 then
+      st.err = "backtest.run: close requires a position"
+      return nil, st.err
+    end
+    let o = {}
+    if st.position > 0 then
+      o.side = "sell"
+      o.qty = st.position
+    else
+      o.side = "buy"
+      o.qty = -st.position
+    end
+    st.pending = o
+    return true
+  end
+
+  let equity = {}
+  let i = 1
+  while i <= #bars do
+    let open_px, oerr = bar_price(bars[i], "open", i)
+    if open_px == nil then
+      return nil, oerr
+    end
+    let close_px, cerr = bar_price(bars[i], "close", i)
+    if close_px == nil then
+      return nil, cerr
+    end
+    let fok, ferr = fill_pending(st, open_px, i)
+    if fok == nil then
+      return nil, ferr
+    end
+    let sok, serr_stop = check_stops(st, bars[i], open_px, i)
+    if sok == nil then
+      return nil, serr_stop
+    end
+    let mark = st.cash + st.position * close_px
+    equity[i] = mark
+    let ctx = {}
+    ctx.buy = buy
+    ctx.sell = sell
+    ctx.close = close
+    ctx.cash = st.cash
+    ctx.position = st.position
+    ctx.equity = mark
+    let ok, serr = pcall(strategy, ctx, i, bars[i])
+    if not ok then
+      return nil, "backtest.run: strategy error: " .. tostring(serr)
+    end
+    if st.err ~= nil then
+      return nil, st.err
+    end
+    i = i + 1
+  end
+
+  let final_equity = equity[#bars]
+  let win_rate = 0.0
+  if st.trip_count > 0 then
+    win_rate = st.trip_wins / st.trip_count * 100.0
+  end
+  let result = {}
+  result.equity = equity
+  result.trades = st.trades
+  result.final_equity = final_equity
+  result.return_pct = (final_equity - initial) / initial * 100.0
+  result.max_drawdown_pct = max_drawdown_pct(equity)
+  result.trade_count = st.trip_count
+  result.win_rate_pct = win_rate
+  result.sharpe = sharpe_from_equity(equity, periods_per_year)
+  let pf = nil
+  if st.gross_loss > 0 then
+    pf = st.gross_profit / st.gross_loss
+  end
+  result.profit_factor = pf
+  result.max_consecutive_losses = st.max_loss_streak
+  if st.trip_count > 0 then
+    result.avg_bars_held = st.bars_held_sum / st.trip_count
+  else
+    result.avg_bars_held = nil
+  end
+  return result
+end
+
+@doc("Build the idx-th combo (1-based); last param name varies fastest")
+def nth_combo(names: table, grid: table, idx: number)
+  let p = {}
+  let rem = idx - 1
+  let i = #names
+  while i >= 1 do
+    let vals = grid[names[i]]
+    let sz = #vals
+    let sel = rem - math.floor(rem / sz) * sz
+    rem = math.floor(rem / sz)
+    p[names[i]] = vals[sel + 1]
+    i = i - 1
+  end
+  return p
+end
+
+@doc("Describe a params table using sorted names, for error messages")
+def params_label(params: table, names: table)
+  let s = ""
+  let i = 1
+  while i <= #names do
+    if i > 1 then
+      s = s .. ", "
+    end
+    s = s .. names[i] .. "=" .. tostring(params[names[i]])
+    i = i + 1
+  end
+  return s
+end
+
+@doc("True when a should sort before b: finite metrics first, then by sort_by")
+def sweep_row_before(a, b, field: string, descending: bool) -> bool
+  let va = nil
+  let vb = nil
+  if type(a) == "table" and type(a.result) == "table" then
+    va = a.result[field]
+  end
+  if type(b) == "table" and type(b.result) == "table" then
+    vb = b.result[field]
+  end
+  let a_ok = is_finite_number(va)
+  let b_ok = is_finite_number(vb)
+  if a_ok and not b_ok then
+    return true
+  end
+  if b_ok and not a_ok then
+    return false
+  end
+  if not a_ok and not b_ok then
+    return false
+  end
+  if descending then
+    return va > vb
+  end
+  return va < vb
+end
+
+@doc("Grid-search run(); deterministic cartesian product; optional sort. Not financial advice")
+def sweep(bars: table, make_strategy, grid, opts)
+  if type(make_strategy) ~= "function" then
+    return nil, "backtest.sweep: make_strategy function expected"
+  end
+  if type(grid) ~= "table" then
+    return nil, "backtest.sweep: grid table expected"
+  end
+  let bag = opts
+  if bag == nil then
+    bag = {}
+  elseif type(bag) ~= "table" then
+    return nil, "backtest.sweep: opts table expected"
+  end
+  let max_combos = bag.max_combos
+  if max_combos == nil then
+    max_combos = DEFAULT_MAX_COMBOS
+  end
+  if type(max_combos) ~= "number" or max_combos ~= math.floor(max_combos) or max_combos < 1 then
+    return nil, "backtest.sweep: max_combos must be an integer >= 1"
+  end
+  let sort_by = bag.sort_by
+  if sort_by ~= nil and type(sort_by) ~= "string" then
+    return nil, "backtest.sweep: sort_by must be a string"
+  end
+  let descending = true
+  if bag.descending == false then
+    descending = false
+  end
+
+  let names = {}
+  for k, v in pairs(grid) do
+    if type(k) ~= "string" then
+      return nil, "backtest.sweep: grid keys must be strings"
+    end
+    if type(v) ~= "table" or #v == 0 then
+      return nil, "backtest.sweep: grid[" .. k .. "] must be a non-empty array"
+    end
+    names[#names + 1] = k
+  end
+  if #names == 0 then
+    return nil, "backtest.sweep: empty grid"
+  end
+  table.sort(names)
+
+  let combos = 1
+  let i = 1
+  while i <= #names do
+    combos = combos * #grid[names[i]]
+    if combos > max_combos or not is_finite_number(combos) then
+      return nil, "backtest.sweep: more than max_combos combinations"
+    end
+    i = i + 1
+  end
+
+  let rows = {}
+  i = 1
+  while i <= combos do
+    let params = nth_combo(names, grid, i)
+    let strat, serr = make_strategy(params)
+    if type(strat) ~= "function" then
+      let why = serr
+      if type(why) ~= "string" then
+        why = "make_strategy must return a strategy function"
+      end
+      return nil, "backtest.sweep: " .. why .. " (" .. params_label(params, names) .. ")"
+    end
+    let result, rerr = run(bars, strat, bag)
+    if result == nil then
+      let why = rerr
+      if type(why) ~= "string" then
+        why = "run failed"
+      end
+      return nil, "backtest.sweep: " .. why .. " (" .. params_label(params, names) .. ")"
+    end
+    let row = {}
+    row.params = params
+    row.result = result
+    rows[#rows + 1] = row
+    i = i + 1
+  end
+
+  if sort_by ~= nil then
+    def before(a, b) -> bool
+      return sweep_row_before(a, b, sort_by, descending)
+    end
+    table.sort(rows, before)
+  end
+  return rows
+end
+
+let M = {}
+M.run = run
+M.sweep = sweep
+M.trades_to_csv = trades_to_csv
+M.DEFAULT_CASH = DEFAULT_CASH
+M.DEFAULT_FEE_RATE = DEFAULT_FEE_RATE
+M.DEFAULT_MAX_COMBOS = DEFAULT_MAX_COMBOS
+return M
