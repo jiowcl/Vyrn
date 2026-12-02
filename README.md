@@ -171,7 +171,7 @@ vyrn app.vyrnc                                # run
 
 One `.vyrnc` file runs on both the PureBasic VM and `libvyrnrt`, and compiling the same source twice gives identical bytes. It contains no source text, but **the optional XOR layer is obfuscation, not encryption**. Anyone with the VM or the format description can recover the program, so never put passwords or API keys in a script you ship as `.vyrnc`. See [VyrnBytecode.md](./Docs/VyrnBytecode.md).  
 
-## Platform Support
+## Platform Support  
 
 | Component | Windows | Linux | macOS |
 |---|---|---|---|
@@ -183,22 +183,7 @@ One `.vyrnc` file runs on both the PureBasic VM and `libvyrnrt`, and compiling t
 
 `--compile-vyrnc` plus `libvyrnrt` is the supported way to run Vyrn on Linux. See [PlatformSupport.md](./Docs/PlatformSupport.md).  
 
-## Known Limits
-
-Some limits are hard caps. The important ones:
-
-| Limit | Value |
-| --- | --- |
-| Functions per program (including nested functions and every loaded module) | **64**. Exceeding it is not a clean compile error today and can crash the compiler or VM, so split large programs with `require` |
-| Instructions / constants per function | 8192 / 512 |
-| Parameters per function / upvalues per function | 32 / 255 |
-| Function nesting depth | 16 |
-| Call depth | 256 by default (hard ceiling 200000 with `--unlimited`) |
-| Multi-values (returns, `...`, `unpack`) | 4096 |
-
-The full table is in the Limits section of [VyrnSpec.md](./Docs/VyrnSpec.md).  
-
-## Developer Tools
+## Developer Tools  
 
 | Command / flag | Purpose |
 | --- | --- |
@@ -226,7 +211,7 @@ The full table is in the Limits section of [VyrnSpec.md](./Docs/VyrnSpec.md).
 - Eros Olmi (BINT32)  
 - TJ (luna)  
 - airtrack (luna)  
-- [miniz](https://github.com/richgel999/miniz) 3.0.2 (MIT), vendored for `zlib`  
+- richgel999 (miniz)  
 
 ## License  
 

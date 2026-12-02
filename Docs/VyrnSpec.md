@@ -866,14 +866,14 @@ Canonical hard caps for the PB compiler / VM and VYBC load (libvyrnrt shares the
 
 | Limit | Value | Notes |
 |-------|------:|-------|
-| Functions per program | **64** | `#Vyrn_MaxCompiledFuncs`. Includes `<main>`, nested `def` / closures, and functions from every loaded `.vyrnc` / `require` module merged into the same VM. Exceeding it is not a soft compile error today — fixed insn/metadata slabs can **Invalid memory access**; keep well under 64 per unit or split with `require`. |
-| Instructions per function (slot) | **8192** | `#Vyrn_MaxInsnPerFunc`. A larger function may load only as the **last** function in a blob (spill into the next slot window); otherwise VYBC load reports too large / split it. |
-| Constants per function (slot) | **512** | `#Vyrn_MaxConstPerFunc`. Same last-function spill rule as instructions. |
+| Functions per program | **1 000 000** hard (starts **64**; soft **64**) | `#Vyrn_MaxCompiledFuncs` / `#Vyrn_CompiledFuncsInitial` / `#Vyrn_CompiledFuncsSoftLimit` (1.7.27). Includes `<main>`, nested `def` / closures, and functions from every loaded `.vyrnc` / `require` module in the same VM. Function-table capacity starts at 64 and **doubles** via `Vyrn_Compiler_EnsureCompiledFuncsCapacity` (VYBC load pre-grows). Soft compile / load **error** at the hard cap or on OOM. A compile unit above the soft limit emits `[warn]` (still runs) — prefer `require` modules. Full `Reset` shrinks the function table back to 64. |
+| Instructions per function | growable | Per-function `Vyrn_FuncPools(fid)\insnMap` (1.7.27). No dense 8192-slot stride and no last-function spill window. Bounded by RAM / host array limits. |
+| Constants per function | growable | Per-function `Vyrn_FuncPools(fid)\constMap` (1.7.27). Same model as instructions. |
 | Global constant pool (compile) | starts **4096**, grows | `Vyrn_MaxConstants`; ReDim as needed. |
-| Parameters per function | **32** | `#Vyrn_MaxFuncParams`. Embed C API max args: `VYRN_MAX_ARGS` **16** (`include/vyrn.h`). |
+| Parameters per function | **65535** | `#Vyrn_MaxFuncParams` (1.7.27; was 32). Growable per-function metadata; wire count is u16. Embed C API max args: `VYRN_MAX_ARGS` **16** (`include/vyrn.h`). |
 | Locals + parameters per function | **65535** | Ship / VYBC refuse overflow; compiler arrays start smaller and grow. Capturing local index ≥ 256 writes VYBC v4. |
-| Upvalues per function | **255** | `#Vyrn_MaxUpvaluesPerFunc`; pass-through captures count. Compile error with `file:line`. |
-| Enclosing / nesting depth | **16** | `#Vyrn_MaxEnclosingDepth`. A 17th nested function: `functions nested too deeply (limit 16 enclosing functions)`. |
+| Upvalues per function | **255** | `#Vyrn_MaxUpvaluesPerFunc`; pass-through captures count. Compile error with `file:line`. Wire remains u8. |
+| Enclosing / nesting depth | **255** | `#Vyrn_MaxEnclosingDepth` (1.7.27; was 16). Wire `enc_frame` is u8. A 256th nested function: `functions nested too deeply (limit 255 enclosing functions)`. |
 | Return-type annotations | **16** | `#Vyrn_MaxReturnTypes` (separate from the 4096 runtime multi-value cap). |
 | `let` destructure binds | **32** | `#Vyrn_Compiler_MaxLetBinds`. |
 | Assignment targets | **64** | `too many assignment targets (max 64)`. |
@@ -885,7 +885,7 @@ Canonical hard caps for the PB compiler / VM and VYBC load (libvyrnrt shares the
 
 | Limit | Value | Notes |
 |-------|------:|-------|
-| Call depth | **256** default | `Vyrn_MaxCallDepth`. `--unlimited` / header `unlimited` lifts it; hard ceiling **200000** frames (`#Vyrn_FrameHardCap`). |
+| Call depth | **4096** default | `Vyrn_MaxCallDepth` (1.7.27; was 256). Soft policy only. `--unlimited` / header `unlimited` sets depth to 0 (no soft cap). Hard ceiling remains **200000** frames (`#Vyrn_FrameHardCap` / libvyrnrt `VYRNRT_UNLIMITED_CALL_DEPTH`) — DoS / OOM guard, not removed in 1.7.x. |
 | Loop / instruction counters | **none** by default | Since 1.6.112. Opt in: `--max-loops N` / `--max-ins N`, `vyrn_set_limits` / `vyrnrt_set_limits`. `--bench` raises a set limit to 2e9. |
 | Multi-values | **4096** | Returns, `...`, `select`, `table.unpack`, `pcall` / `xpcall`, coroutine resume / yield / wrap. `table.unpack` over 4096 raises `too many results to unpack`. |
 | Stack / locals / globals | grow | Initial stack **4096**, locals **256**, globals **512**; ReDim on demand. |
