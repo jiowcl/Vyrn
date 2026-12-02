@@ -111,6 +111,7 @@ Else
 EndIf
 
 Ide_Editor_ResizeEditors()
+Ide_Ui_EndStartupPaint()
 Ide_FirstRun_MaybeShow()
 Ide_Ui_MaybeSyncPrompt()
 
@@ -252,6 +253,10 @@ Repeat
           EndIf
         Case #GAD_SPLIT_V
           ; handled by BindGadgetEvent → Ide_Ui_SplitVGadgetEvent()
+        Default
+          If EventType() = #PB_EventType_RightClick And Ide_Editor_FindTabByGadget(EventGadget()) >= 0
+            Ide_Editor_PopupAtGadget(EventGadget())
+          EndIf
       EndSelect
 
     Case #PB_Event_SizeWindow

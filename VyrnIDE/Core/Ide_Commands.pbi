@@ -352,6 +352,8 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
         Ide_Extensions_RunCustom(3)
       Case #POP_PROJ_OPEN, #POP_PROJ_RUN, #POP_PROJ_SHIP, #POP_PROJ_REVEAL, #POP_PROJ_COPY, #POP_PROJ_SET_ENTRY
         Ide_Project_HandlePopup(menuId)
+      Case #POP_EDIT_CUT, #POP_EDIT_COPY, #POP_EDIT_PASTE, #POP_EDIT_SELECT_ALL, #POP_EDIT_RUN, #POP_EDIT_CHECK, #POP_EDIT_TOGGLE_COMMENT, #POP_EDIT_COPY_PATH, #POP_EDIT_REVEAL
+        Ide_Editor_HandlePopup(menuId)
       Case #MNU_LIVE_CHECK
         Ide_LiveCheckEnabled = Bool(Ide_LiveCheckEnabled = 0)
         SetMenuItemState(#MENU_MAIN, #MNU_LIVE_CHECK, Ide_LiveCheckEnabled)
@@ -396,6 +398,8 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
           Ide_Extensions_RunIndex(menuId - #MNU_EXT_0)
         ElseIf menuId >= #POP_GIT_OPEN And menuId <= #POP_GIT_COPY
           Ide_Git_HandlePopup(menuId)
+        ElseIf menuId >= #POP_EDIT_CUT And menuId <= #POP_EDIT_REVEAL
+          Ide_Editor_HandlePopup(menuId)
         ElseIf menuId >= #MNU_MRU_0 And menuId <= #MNU_MRU_9
           If Ide_Runner_IsBusy() = #False
             Ide_Editor_OpenMru(menuId - #MNU_MRU_0)

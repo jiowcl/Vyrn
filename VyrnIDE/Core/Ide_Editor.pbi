@@ -165,6 +165,12 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   CompilerIf Defined(SCI_PASTE, #PB_Constant) = #False
     #SCI_PASTE = 2179
   CompilerEndIf
+  CompilerIf Defined(SCI_SELECTALL, #PB_Constant) = #False
+    #SCI_SELECTALL = 2013
+  CompilerEndIf
+  CompilerIf Defined(SCI_USEPOPUP, #PB_Constant) = #False
+    #SCI_USEPOPUP = 2322
+  CompilerEndIf
   CompilerIf Defined(SCI_GETMODIFY, #PB_Constant) = #False
     #SCI_GETMODIFY = 2159
   CompilerEndIf
@@ -208,6 +214,7 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   Global Ide_FilePath.s = ""
   Global Ide_NeedRestyle.i = #False
   Global Ide_NeedRestyleGadget.i = 0
+  Global Ide_Editor_ContextGadget.i = 0
   Global Ide_TitleBase.s = "Vyrn IDE"
 
   Declare Ide_Editor_Callback(g.i, *scinotify.SCNotification)
@@ -235,6 +242,9 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   Declare Ide_LiveCheck_Schedule(path.s)
   Declare Ide_Git_OnWorkspaceChanged()
   Declare Ide_GitPanel_Refresh()
+  Declare Ide_Runner_Run()
+  Declare Ide_Runner_CheckSyntax()
+  Declare Ide_Editor_ToggleComment()
 
   ; <summary>
   ; Index of the selected tab in #GAD_TABS.
@@ -303,6 +313,8 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     
     ScintillaSendMessage(g, #SCI_STYLESETSIZE, #STYLE_DEFAULT, Ide_FontSize)
     ScintillaSendMessage(g, #SCI_SETZOOM, Ide_Zoom, 0)
+    ; Route editor context menu through IDE popups (not Scintilla default).
+    ScintillaSendMessage(g, #SCI_USEPOPUP, 0, 0)
     Ide_Highlight_ApplyStyles(g)
     Ide_Highlight_Restyle(g)
   EndProcedure
@@ -1395,6 +1407,104 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     Protected g.i = Ide_Editor_CurrentGadget()
     
     If g : ScintillaSendMessage(g, #SCI_PASTE) : EndIf
+  EndProcedure
+
+  ; <summary>
+  ; Select entire buffer in the active Scintilla.
+  ; </summary>
+  Procedure Ide_Editor_SelectAll()
+    Protected g.i = Ide_Editor_CurrentGadget()
+    If g : ScintillaSendMessage(g, #SCI_SELECTALL) : EndIf
+  EndProcedure
+
+  ; <summary>
+  ; Tab index for a Scintilla gadget id, or -1.
+  ; </summary>
+  ; <param name="g">integer</param>
+  Procedure.i Ide_Editor_FindTabByGadget(g.i)
+    Protected i.i
+    If g < 1
+      ProcedureReturn -1
+    EndIf
+    For i = 0 To Ide_TabCount - 1
+      If Ide_Tabs(i)\gadget = g
+        ProcedureReturn i
+      EndIf
+    Next
+    ProcedureReturn -1
+  EndProcedure
+
+  ; <summary>
+  ; Show editor context menu; sync tab if right-clicked on a background tab.
+  ; </summary>
+  ; <param name="g">integer</param>
+  Procedure Ide_Editor_PopupAtGadget(g.i)
+    Protected idx.i, onDisk.i
+    If g < 1 Or IsMenu(#POP_EDITOR) = 0
+      ProcedureReturn
+    EndIf
+    idx = Ide_Editor_FindTabByGadget(g)
+    If idx >= 0
+      SetGadgetState(#GAD_TABS, idx)
+      Ide_Editor_SyncActive()
+    EndIf
+    onDisk = Bool(Ide_FilePath <> "" And FileSize(Ide_FilePath) >= 0)
+    DisableMenuItem(#POP_EDITOR, #POP_EDIT_COPY_PATH, Bool(onDisk = 0))
+    DisableMenuItem(#POP_EDITOR, #POP_EDIT_REVEAL, Bool(onDisk = 0))
+    DisableMenuItem(#POP_EDITOR, #POP_EDIT_CUT, #False)
+    DisableMenuItem(#POP_EDITOR, #POP_EDIT_COPY, #False)
+    DisableMenuItem(#POP_EDITOR, #POP_EDIT_PASTE, #False)
+    Ide_Editor_ContextGadget = g
+    ; Child Scintilla: parent must be #WIN_IDE or #PB_Event_Menu may not reach the main loop.
+    DisplayPopupMenu(#POP_EDITOR, WindowID(#WIN_IDE))
+  EndProcedure
+
+  ; <summary>
+  ; Return context-menu Scintilla or the active tab editor.
+  ; </summary>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Editor_PopupTargetGadget()
+    If Ide_Editor_ContextGadget > 0 And IsGadget(Ide_Editor_ContextGadget)
+      ProcedureReturn Ide_Editor_ContextGadget
+    EndIf
+    ProcedureReturn Ide_Editor_CurrentGadget()
+  EndProcedure
+
+  ; <summary>
+  ; Dispatch #POP_EDIT_* from the editor context menu.
+  ; </summary>
+  ; <param name="menuId">integer</param>
+  Procedure Ide_Editor_HandlePopup(menuId.i)
+    Protected g.i = Ide_Editor_PopupTargetGadget()
+    Ide_Editor_ContextGadget = 0
+    If g > 0
+      SetActiveGadget(g)
+    EndIf
+    Select menuId
+      Case #POP_EDIT_CUT
+        If g : ScintillaSendMessage(g, #SCI_CUT) : EndIf
+      Case #POP_EDIT_COPY
+        If g : ScintillaSendMessage(g, #SCI_COPY) : EndIf
+      Case #POP_EDIT_PASTE
+        If g : ScintillaSendMessage(g, #SCI_PASTE) : EndIf
+      Case #POP_EDIT_SELECT_ALL
+        If g : ScintillaSendMessage(g, #SCI_SELECTALL) : EndIf
+      Case #POP_EDIT_RUN
+        Ide_Runner_Run()
+      Case #POP_EDIT_CHECK
+        Ide_Runner_CheckSyntax()
+      Case #POP_EDIT_TOGGLE_COMMENT
+        If g
+          Ide_Editor_ToggleComment()
+        EndIf
+      Case #POP_EDIT_COPY_PATH
+        If Ide_FilePath <> ""
+          SetClipboardText(Ide_FilePath)
+          Ide_Ui_SetStatus(Ide_I18n_Pick("Copied path", "project.copied"))
+        EndIf
+      Case #POP_EDIT_REVEAL
+        Ide_Editor_RevealInExplorer("")
+    EndSelect
   EndProcedure
 
   ; <summary>

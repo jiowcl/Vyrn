@@ -75,6 +75,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Ui_ApplyPopupLabels()
   Declare Ide_Ui_MaybeSyncPrompt()
   Declare Ide_Ui_HandleStatusPopup(menuId.i)
+  Declare Ide_Ui_EndStartupPaint()
+  Declare Ide_Ui_ActivateMainWindow()
 
   Global Ide_StatusBase.s = ""
   Global Ide_StatusShipDir.s = ""
@@ -171,6 +173,20 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #POP_ERR_COPY_CODE
     #POP_ERR_SET_FILTER
     #POP_ERR_CLEAR_FILTER
+  EndEnumeration
+
+  ; Editor popup (590+) must not overlap Git (575-581); POP_EDIT_CUT was 581 == #POP_GIT_COPY.
+  Enumeration 590
+    #POP_EDITOR = 590
+    #POP_EDIT_CUT
+    #POP_EDIT_COPY
+    #POP_EDIT_PASTE
+    #POP_EDIT_SELECT_ALL
+    #POP_EDIT_RUN
+    #POP_EDIT_CHECK
+    #POP_EDIT_TOGGLE_COMMENT
+    #POP_EDIT_COPY_PATH
+    #POP_EDIT_REVEAL
   EndEnumeration
 
   Global Ide_SyncPromptDone.i = #False
@@ -986,6 +1002,17 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       SetMenuItemText(#POP_ERRORS, #POP_ERR_SET_FILTER, Ide_I18n_Pick("Filter list by this code...", "pop.err_set_filter"))
       SetMenuItemText(#POP_ERRORS, #POP_ERR_CLEAR_FILTER, Ide_I18n_Pick("Clear code filter", "pop.err_clear_filter"))
     EndIf
+    If IsMenu(#POP_EDITOR)
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_CUT, Ide_I18n_Pick("Cut", "pop.edit_cut"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_COPY, Ide_I18n_Pick("Copy", "pop.edit_copy"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_PASTE, Ide_I18n_Pick("Paste", "pop.edit_paste"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_SELECT_ALL, Ide_I18n_Pick("Select all", "pop.edit_select_all"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_RUN, Ide_I18n_Pick("Run", "pop.edit_run"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_CHECK, Ide_I18n_Pick("Check syntax", "pop.edit_check"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_TOGGLE_COMMENT, Ide_I18n_Pick("Toggle comment", "pop.edit_toggle_comment"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_COPY_PATH, Ide_I18n_Pick("Copy file path", "pop.edit_copy_path"))
+      SetMenuItemText(#POP_EDITOR, #POP_EDIT_REVEAL, Ide_I18n_Pick("Reveal in Explorer", "pop.edit_reveal"))
+    EndIf
   EndProcedure
   
   ; <summary>
@@ -1007,6 +1034,23 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; <summary>
   ; Ide_Ui_CreateProjectPopup
   ; </summary>
+  Procedure Ide_Ui_CreateEditorPopup()
+    If CreatePopupMenu(#POP_EDITOR) = 0
+      ProcedureReturn
+    EndIf
+    MenuItem(#POP_EDIT_CUT, "Cut")
+    MenuItem(#POP_EDIT_COPY, "Copy")
+    MenuItem(#POP_EDIT_PASTE, "Paste")
+    MenuItem(#POP_EDIT_SELECT_ALL, "Select all")
+    MenuBar()
+    MenuItem(#POP_EDIT_RUN, "Run")
+    MenuItem(#POP_EDIT_CHECK, "Check syntax")
+    MenuItem(#POP_EDIT_TOGGLE_COMMENT, "Toggle comment")
+    MenuBar()
+    MenuItem(#POP_EDIT_COPY_PATH, "Copy file path")
+    MenuItem(#POP_EDIT_REVEAL, "Reveal in Explorer")
+  EndProcedure
+
   Procedure Ide_Ui_CreateProjectPopup()
     If CreatePopupMenu(#POP_PROJECT) = 0
       ProcedureReturn
@@ -1651,6 +1695,44 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     CompilerEndIf
   EndProcedure
 
+  ; <summary>
+  ; Resume painting after startup layout (pairs with CreateWindow freeze).
+  ; </summary>
+  Procedure Ide_Ui_ActivateMainWindow()
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      Protected hwnd.i, u32.i, fn.i
+      If IsWindow(#WIN_IDE) = #False
+        ProcedureReturn
+      EndIf
+      hwnd = WindowID(#WIN_IDE)
+      If hwnd = 0
+        ProcedureReturn
+      EndIf
+      u32 = OpenLibrary(#PB_Any, "user32.dll")
+      If u32
+        fn = GetFunction(u32, "BringWindowToTop")
+        If fn
+          CallFunctionFast(fn, hwnd)
+        EndIf
+        fn = GetFunction(u32, "SetForegroundWindow")
+        If fn
+          CallFunctionFast(fn, hwnd)
+        EndIf
+        CloseLibrary(u32)
+      EndIf
+    CompilerEndIf
+  EndProcedure
+
+  ; <summary>
+  ; Single show + foreground after startup (window opened #PB_Window_Invisible).
+  ; </summary>
+  Procedure Ide_Ui_EndStartupPaint()
+    Ide_Ui_SetMainRedraw(#True)
+    If IsWindow(#WIN_IDE)
+      HideWindow(#WIN_IDE, #False)
+      Ide_Ui_ActivateMainWindow()
+    EndIf
+  EndProcedure
 
   ; <summary>
   ; #True when the main IDE HWND is DPI-scaled (> 96 DPI).
@@ -2846,7 +2928,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; </summary>
   ; <returns>#True on success; #False if OpenWindow fails.</returns>
   Procedure.i Ide_Ui_CreateWindow()
-    Protected flags.i = #PB_Window_SystemMenu | #PB_Window_MinimizeGadget | #PB_Window_MaximizeGadget | #PB_Window_SizeGadget
+    Protected flags.i = #PB_Window_SystemMenu | #PB_Window_MinimizeGadget | #PB_Window_MaximizeGadget | #PB_Window_SizeGadget | #PB_Window_Invisible
     Protected wx.i, wy.i, ww.i, wh.i
 
     ww = Ide_PrefWinW
@@ -2869,11 +2951,13 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     If OpenWindow(#WIN_IDE, wx, wy, ww, wh, "Vyrn IDE", flags) = 0
       ProcedureReturn #False
     EndIf
+    Ide_Ui_SetMainRedraw(#False)
     BindEvent(#PB_Event_SizeWindow, @Ide_Ui_OnSizeWindow())
 
     EnableWindowDrop(#WIN_IDE, #PB_Drop_Files, #PB_Drag_Copy)
 
     Ide_Ui_CreateMenus()
+    Ide_Ui_CreateEditorPopup()
     Ide_Ui_CreateProjectPopup()
 
     ButtonGadget(#GAD_TOOL_OPEN, 8, 6, 70, 24, "Open")
@@ -2979,6 +3063,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     Ide_Ui_ApplyMenuLabels()
     Ide_Ui_ApplyToolbarLabels()
     Ide_Ui_ApplyChrome()
+    Ide_Ui_ApplyPopupLabels()
 
     ProcedureReturn #True
   EndProcedure
