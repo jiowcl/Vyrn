@@ -8,7 +8,7 @@
   <section name="data">
     <explorer view="C:\ProgramData\PureBasic\Examples\" pattern="0"/>
     <log show="1"/>
-    <lastopen date="2026-11-29 18:16" user="Fred" host="DESKTOP-AMI620D"/>
+    <lastopen date="2026-12-02 14:06" user="Fred" host="DESKTOP-AMI620D"/>
   </section>
   <section name="files">
     <file name="Core\Ide_Ui.pbi">
@@ -37,11 +37,11 @@
     </file>
     <file name="Core\Ide_Runner.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="919168cb27fc4c270a47bb3bff6f9896"/>
+      <fingerprint md5="34d4a469f82a1ed2f1c6f17f7d547a58"/>
     </file>
-    <file name="..\include\vyrn.pbi">
+    <file name="..\..\..\PersonalCompany\LuaLiteVM\include\vyrn.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5=""/>
+      <fingerprint md5="4105cd80d45be6c36771c6f28222f1ff"/>
     </file>
     <file name="Core\Ide_EditorAssist.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -73,7 +73,7 @@
     </file>
     <file name="Core\Ide_Repl.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="73ac3ba4ffe8e57cba276f1df795c9c2"/>
+      <fingerprint md5="c35ff843e5734525abfe410f28601b3e"/>
     </file>
     <file name="Core\Ide_RunConfig.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -121,11 +121,7 @@
     </file>
     <file name="Core\Ide_Git.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="33ee1d175dd28e06c4fe4b1d242fb7ac"/>
-    </file>
-    <file name="..\Vyrn\Native\include\vyrn.pbi">
-      <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="4105cd80d45be6c36771c6f28222f1ff"/>
+      <fingerprint md5="670f20a1844af3092d819def7145b175"/>
     </file>
   </section>
   <section name="targets">

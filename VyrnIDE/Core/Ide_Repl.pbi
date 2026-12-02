@@ -36,6 +36,7 @@ CompilerIf Defined(Ide_Repl, #PB_Constant) = #False
       Ide_Runner_ShowDllError()
       ProcedureReturn
     EndIf
+    Ide_Runner_VmLock()
     If Vyrn_Reset()
       Vyrn_SetPrintLogger(@Ide_Runner_PrintLog(), 0)
       Ide_RunConfig_ApplyToVm()
@@ -44,6 +45,7 @@ CompilerIf Defined(Ide_Repl, #PB_Constant) = #False
     Else
       Ide_Ui_OutputAppend("[error] " + Vyrn_LastError)
     EndIf
+    Ide_Runner_VmUnlock()
   EndProcedure
 
   ; <summary>
@@ -71,11 +73,13 @@ CompilerIf Defined(Ide_Repl, #PB_Constant) = #False
       Ide_Runner_ShowDllError()
       ProcedureReturn
     EndIf
+    Ide_Runner_VmLock()
     Vyrn_SetPrintLogger(@Ide_Runner_PrintLog(), 0)
     Ide_RunConfig_ApplyToVm()
     Ide_Ui_OutputAppend(">>> " + expr, #Ide_OutColor_Info)
     ok = Vyrn_Eval(expr)
     Ide_Runner_DrainQueue()
+    Ide_Runner_VmUnlock()
     If ok
       Ide_Ui_OutputAppend("[ok] " + Ide_I18n_Pick("repl ok", "repl.ok"), #Ide_OutColor_Ok)
       Ide_Ui_SetStatus(Ide_I18n_Pick("REPL eval ok", "repl.eval_ok"))

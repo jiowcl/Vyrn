@@ -12,6 +12,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   #Ide_GitDirtyMax = 256
 
   Declare Ide_GitPanel_Refresh()
+  Declare Ide_Git_BuildChip()
   Declare Ide_Git_DiffDifftool(path.s)
   Declare Ide_Git_DiffOutput(path.s)
   Declare Ide_Git_DiffCode(path.s)
@@ -28,6 +29,13 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   Global Dim Ide_GitDirtyPath.s(#Ide_GitDirtyMax - 1)
   Global Dim Ide_GitDirtyStat.s(#Ide_GitDirtyMax - 1)
   Global Ide_CodeOnPath.i = -1
+  ; Published on UI thread after #Ide_Job_GitStatus (worker writes job* only).
+  Global Ide_JobGitBranch.s = ""
+  Global Ide_JobGitStatusSb.s = ""
+  Global Ide_JobGitPorcelain.s = ""
+  Global Ide_JobGitDirtyCount.i = 0
+  Global Dim Ide_JobGitDirtyPath.s(#Ide_GitDirtyMax - 1)
+  Global Dim Ide_JobGitDirtyStat.s(#Ide_GitDirtyMax - 1)
 
   ; <summary>
   ; True when fullPath appears in the last porcelain refresh (case-insensitive).
@@ -71,6 +79,48 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   ; </summary>
   Procedure Ide_Git_ClearDirty()
     Ide_GitDirtyCount = 0
+  EndProcedure
+
+  ; <summary>
+  ; Ide_Git_ClearJobDirty
+  ; </summary>
+  Procedure Ide_Git_ClearJobDirty()
+    Ide_JobGitDirtyCount = 0
+  EndProcedure
+
+  ; <summary>
+  ; Ide_Git_AddJobDirtyPath
+  ; </summary>
+  ; <param name="absPath">string</param>
+  ; <param name="st">string</param>
+  Procedure Ide_Git_AddJobDirtyPath(absPath.s, st.s = "  ")
+    Protected i.i, low.s = LCase(absPath)
+    If absPath = "" Or Ide_JobGitDirtyCount >= #Ide_GitDirtyMax
+      ProcedureReturn
+    EndIf
+    For i = 0 To Ide_JobGitDirtyCount - 1
+      If LCase(Ide_JobGitDirtyPath(i)) = low
+        ProcedureReturn
+      EndIf
+    Next
+    Ide_JobGitDirtyPath(Ide_JobGitDirtyCount) = absPath
+    Ide_JobGitDirtyStat(Ide_JobGitDirtyCount) = st
+    Ide_JobGitDirtyCount + 1
+  EndProcedure
+
+  ; <summary>
+  ; Copy worker git snapshot into UI-visible globals (Ide_Git_OnJobFinish only).
+  ; </summary>
+  Procedure Ide_Git_ApplyJobSnapshot()
+    Protected i.i
+    Ide_GitBranch = Ide_JobGitBranch
+    Ide_GitStatusSb = Ide_JobGitStatusSb
+    Ide_GitPorcelain = Ide_JobGitPorcelain
+    Ide_Git_ClearDirty()
+    For i = 0 To Ide_JobGitDirtyCount - 1
+      Ide_Git_AddDirtyPath(Ide_JobGitDirtyPath(i), Ide_JobGitDirtyStat(i))
+    Next
+    Ide_Git_BuildChip()
   EndProcedure
 
   ; <summary>
@@ -146,6 +196,82 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
         path = repo + path
       EndIf
       Ide_Git_AddDirtyPath(path, st)
+    Next
+  EndProcedure
+
+  ; <summary>
+  ; Job-thread parse into Ide_JobGitDirty* (no UI reads until ApplyJobSnapshot).
+  ; </summary>
+  ; <param name="raw">string</param>
+  Procedure Ide_Git_ParsePorcelainLinesJob(raw.s)
+    Protected i.i, n.i, line.s, path.s, arrow.i, st.s, repo.s
+    repo = Ide_GitRepoRoot
+    Ide_Git_ClearJobDirty()
+    If raw = "" Or repo = ""
+      ProcedureReturn
+    EndIf
+    If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
+      repo = repo + "\"
+    EndIf
+    raw = ReplaceString(raw, Chr(13), "")
+    n = CountString(raw, Chr(10)) + 1
+    For i = 1 To n
+      line = Trim(StringField(raw, i, Chr(10)))
+      If Len(line) < 3
+        Continue
+      EndIf
+      st = Left(line, 2)
+      path = Trim(Mid(line, 3))
+      arrow = FindString(path, " -> ", 1)
+      If arrow > 0
+        path = Trim(Mid(path, arrow + 4))
+      EndIf
+      path = ReplaceString(path, "/", "\")
+      If Len(path) > 1 And Mid(path, 2, 1) <> ":"
+        path = repo + path
+      EndIf
+      Ide_Git_AddJobDirtyPath(path, st)
+    Next
+  EndProcedure
+
+  ; <summary>
+  ; Ide_Git_ParseStatusShortJob
+  ; </summary>
+  ; <param name="sb">string</param>
+  Procedure Ide_Git_ParseStatusShortJob(sb.s)
+    Protected i.i, n.i, line.s, path.s, arrow.i, st.s, repo.s
+    repo = Ide_GitRepoRoot
+    If sb = "" Or repo = ""
+      ProcedureReturn
+    EndIf
+    If Ide_JobGitDirtyCount > 0
+      ProcedureReturn
+    EndIf
+    If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
+      repo = repo + "\"
+    EndIf
+    sb = ReplaceString(sb, Chr(13), "")
+    n = CountString(sb, Chr(10)) + 1
+    For i = 1 To n
+      line = StringField(sb, i, Chr(10))
+      line = Trim(line)
+      If line = "" Or Left(line, 3) = "## "
+        Continue
+      EndIf
+      If Len(line) < 3
+        Continue
+      EndIf
+      st = Left(line, 2)
+      path = Trim(Mid(line, 3))
+      arrow = FindString(path, " -> ", 1)
+      If arrow > 0
+        path = Trim(Mid(path, arrow + 4))
+      EndIf
+      path = ReplaceString(path, "/", "\")
+      If Len(path) > 1 And Mid(path, 2, 1) <> ":"
+        path = repo + path
+      EndIf
+      Ide_Git_AddJobDirtyPath(path, st)
     Next
   EndProcedure
 
@@ -416,10 +542,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   ; Background job body (#Ide_Job_GitStatus).
   ; </summary>
   Procedure Ide_Git_RunJob()
-    Protected sb.s, porc.s, line.s
-    Ide_GitBranch = ""
-    Ide_GitStatusSb = ""
-    Ide_GitPorcelain = ""
+    Protected sb.s, porc.s, line.s, branch.s = ""
+    Ide_JobGitBranch = ""
+    Ide_JobGitStatusSb = ""
+    Ide_JobGitPorcelain = ""
+    Ide_Git_ClearJobDirty()
     If Ide_GitRepoRoot = "" Or Ide_Git_ProbePath() = 0
       Ide_JobOk = #False
       ProcedureReturn
@@ -430,29 +557,29 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       Ide_JobOk = #False
       ProcedureReturn
     EndIf
-    Ide_GitStatusSb = sb
-    Ide_GitPorcelain = porc
+    Ide_JobGitStatusSb = sb
+    Ide_JobGitPorcelain = porc
     line = StringField(sb, 1, Chr(10))
     line = StringField(line, 1, Chr(13))
     If Left(line, 3) = "## "
-      Ide_GitBranch = Trim(Mid(line, 4))
-      If FindString(Ide_GitBranch, "...", 1)
-        Ide_GitBranch = StringField(Ide_GitBranch, 1, "...")
+      branch = Trim(Mid(line, 4))
+      If FindString(branch, "...", 1)
+        branch = StringField(branch, 1, "...")
       EndIf
-      If FindString(Ide_GitBranch, " ", 1)
-        Ide_GitBranch = StringField(Ide_GitBranch, 1, " ")
+      If FindString(branch, " ", 1)
+        branch = StringField(branch, 1, " ")
       EndIf
     EndIf
-    If Ide_GitBranch = ""
-      Ide_GitBranch = "HEAD"
+    If branch = ""
+      branch = "HEAD"
     EndIf
+    Ide_JobGitBranch = branch
     If porc <> ""
-      Ide_Git_ParsePorcelainLines(porc)
+      Ide_Git_ParsePorcelainLinesJob(porc)
     EndIf
-    If Ide_GitDirtyCount = 0
-      Ide_Git_ParseStatusShort(sb)
+    If Ide_JobGitDirtyCount = 0
+      Ide_Git_ParseStatusShortJob(sb)
     EndIf
-    Ide_Git_BuildChip()
     Ide_JobOk = #True
   EndProcedure
 
@@ -467,6 +594,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       EndIf
       Ide_GitPanel_Refresh()
     Else
+      Ide_Git_ApplyJobSnapshot()
       If Ide_GitJobShowOutput
         Ide_Ui_OutputAppend(">>> git status -sb (" + Ide_GitRepoRoot + ")")
         lines = ReplaceString(Ide_GitStatusSb, Chr(13), "")

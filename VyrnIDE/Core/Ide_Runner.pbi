@@ -34,6 +34,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   Global Ide_RunStopped.i = #False
   Global Ide_RunThread.i = 0
   Global Ide_RunMutex.i = 0
+  Global Ide_VmMutex.i = 0
   Global Ide_RunUseEval.i = #False
   Global Ide_RunPath.s = ""
   Global Ide_RunSource.s = ""
@@ -97,6 +98,40 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   Declare Ide_Git_RunJob()
   Declare Ide_Git_OnJobFinish()
   Declare.i Ide_Git_ConfirmShipOk(shipPath.s)
+
+  ; <summary>
+  ; Lock Vyrn.dll API for the current thread (no nesting).
+  ; </summary>
+  Procedure Ide_Runner_VmLock()
+    If Ide_VmMutex
+      LockMutex(Ide_VmMutex)
+    EndIf
+  EndProcedure
+
+  ; <summary>
+  ; Release #Ide_Runner_VmLock.
+  ; </summary>
+  Procedure Ide_Runner_VmUnlock()
+    If Ide_VmMutex
+      UnlockMutex(Ide_VmMutex)
+    EndIf
+  EndProcedure
+
+  ; <summary>
+  ; #False when a background job, run thread, or pending git refresh would overlap F5.
+  ; </summary>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Runner_GuardRun()
+    If Ide_JobBusy
+      Ide_Ui_OutputAppend("[warn] " + Ide_I18n_Pick("cannot run: background job in progress (compile, check, git, or ship)", "out.run_block_job"))
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Ready | wait for the current job to finish", "status.run_block_job"))
+      ProcedureReturn #False
+    EndIf
+    If Ide_RunBusy
+      ProcedureReturn #False
+    EndIf
+    ProcedureReturn #True
+  EndProcedure
 
   ; <summary>
   ; Quote a path for CreateProcess: strip a trailing "\" so closing "\"" is not escaped.
@@ -226,6 +261,9 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     
     If Ide_RunMutex = 0
       Ide_RunMutex = CreateMutex()
+    EndIf
+    If Ide_VmMutex = 0
+      Ide_VmMutex = CreateMutex()
     EndIf
     
     Ide_Runner_SetUiRunning(#False)
@@ -421,6 +459,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     Protected ok.i, i.i, n.i, w.s
 
     Ide_InBackgroundThread = #True
+    Ide_Runner_VmLock()
     ; Fresh VM each Run so a prior Eval/REPL cannot leave poisoned globals/stack.
     If Vyrn_Reset()
       Vyrn_SetPrintLogger(@Ide_Runner_PrintLog(), 0)
@@ -452,16 +491,14 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     Else
       Ide_RunErr = ""
     EndIf
-    
     n = Vyrn_WarningCount()
-    
     For i = 0 To n - 1
       w = Vyrn_GetWarning(i)
-      
       If w <> ""
         Ide_Runner_Enqueue(#Ide_OutKind_Warn, w)
       EndIf
     Next
+    Ide_Runner_VmUnlock()
     If Ide_RunCfg_SavedArgs = ""
       RemoveEnvironmentVariable("VYRN_IDE_SCRIPT_ARGS")
     Else
@@ -484,10 +521,11 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
 
     If Ide_RunStopped Or LCase(Ide_RunErr) = "cancelled"
       Ide_RunStopped = #True
-      
+      Ide_Runner_VmLock()
       If Vyrn_Reset()
         Vyrn_SetPrintLogger(@Ide_Runner_PrintLog(), 0)
       EndIf
+      Ide_Runner_VmUnlock()
       
       Ide_Ui_OutputAppend("[stopped] " + Ide_I18n_Pick("execution cancelled", "out.stopped"))
       Ide_Ui_SetStatus(Ide_I18n_Pick("Ready | last run stopped", "status.run_stopped"))
@@ -762,7 +800,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     Protected tempPath.s
 
     Ide_Runner_Init()
-    If Ide_RunBusy
+    If Ide_Runner_GuardRun() = #False
       ProcedureReturn
     EndIf
 
@@ -782,7 +820,6 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       Ide_Runner_ShowDllError()
       ProcedureReturn
     EndIf
-    
     Vyrn_SetPrintLogger(@Ide_Runner_PrintLog(), 0)
     Ide_RunConfig_ApplyToVm()
 
@@ -840,7 +877,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   ; </summary>
   ; <param name="path">string</param>
   Procedure Ide_Runner_RunPath(path.s)
-    If path = "" Or Ide_RunBusy
+    If path = "" Or Ide_Runner_GuardRun() = #False
       ProcedureReturn
     EndIf
     If FileSize(path) < 0
@@ -867,6 +904,10 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   ; <param name="useEval">#True to Eval text instead of RunFile(path).</param>
   ; <param name="text">Source text for Eval mode.</param>
   Procedure Ide_Runner_StartThread(path.s, useEval.i, text.s)
+    If Ide_JobBusy Or Ide_RunBusy
+      Ide_Ui_OutputAppend("[error] " + Ide_I18n_Pick("cannot start run thread while a job is active", "out.run_thread_job"))
+      ProcedureReturn
+    EndIf
     Ide_Ui_SetStatus(Ide_I18n_Fmt1("Running {path} ...", "status.running", "{path}", path))
     Ide_Runner_ClearQueue()
     Ide_RunUseEval = useEval
@@ -905,6 +946,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       ProcedureReturn #False
     EndIf
     Ide_Runner_Init()
+    Ide_Runner_VmLock()
     Vyrn_Unload()
     Ide_RunnerReady = #False
     ok = Vyrn_Load()
@@ -917,8 +959,10 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       Ide_Ui_OutputAppend("[ok] " + Ide_I18n_Pick("runtime synced: ", "out.sync_line") + Vyrn_DllPath + " | Vyrn " + Vyrn_ProductVersion() + " (ABI " + Str(Vyrn_Abi) + ")")
       stSync = Ide_I18n_Fmt2("Ready | runtime synced | Vyrn {ver} (ABI {abi})", "status.synced", "{ver}", Vyrn_ProductVersion(), "{abi}", Str(Vyrn_Abi))
       Ide_Ui_SetStatus(stSync)
+      Ide_Runner_VmUnlock()
       ProcedureReturn #True
     EndIf
+    Ide_Runner_VmUnlock()
     Ide_Runner_ShowDllError()
     ProcedureReturn #False
   EndProcedure
@@ -1218,6 +1262,11 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       EndIf
       If Ide_JobRunAfter = #False
         Ide_Ui_SetStatus(Ide_I18n_Fmt1("Compile OK | {path}", "status.compile_ok", "{path}", Ide_JobCompileOut))
+        Ide_JobKind = #Ide_Job_None
+        ProcedureReturn
+      EndIf
+      If Ide_Runner_GuardRun() = #False
+        Ide_Ui_OutputAppend("[warn] " + Ide_I18n_Pick("compiled .vyrnc but skipped run (runner busy)", "out.compile_skip_run"))
         Ide_JobKind = #Ide_Job_None
         ProcedureReturn
       EndIf
