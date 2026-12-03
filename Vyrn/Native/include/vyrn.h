@@ -34,7 +34,7 @@ extern "C" {
 
 #define VYRN_ABI_VERSION 9
 /* Product stamp — keep in sync with root VERSION (ci_version_check). Frozen with dialect 12 / VYBC v2-v6 / VYBX 1 for 1.7.x. */
-#define VYRN_VERSION_STRING "1.7.4"
+#define VYRN_VERSION_STRING "1.8.0"
 #define VYRN_DIALECT_VERSION 12
 #define VYRN_VYBC_MIN 2
 #define VYRN_VYBC_MAX 6
@@ -63,8 +63,22 @@ extern "C" {
 #define VYRN_ERR_OTHER           7
 #define VYRN_ERR_CANCELLED       8
 
+/**
+ * @brief A VM handle.
+ * 
+ * @param vm The VM handle.
+ */
 typedef struct VyrnVM VyrnVM;
 
+/**
+ * @brief A value.
+ * 
+ * @param type The type.
+ * @param bool_val The boolean value.
+ * @param number The number.
+ * @param integer The integer.
+ * @param str The string.
+ */
 typedef struct VyrnValue {
   int32_t type;
   /* BOOL: truth. NUMBER subtype (ABI 7): 0 = legacy auto, 1 = integer, 2 = float. */
@@ -75,18 +89,46 @@ typedef struct VyrnValue {
 } VyrnValue;
 
 /** ABI 7: set *v to the integer q. */
+/**
+ * @brief Set a value to an integer.
+ * 
+ * @param v The value.
+ * @param q The integer.
+ */
 static inline void vyrn_value_set_integer(VyrnValue *v, int64_t q) {
   v->type = VYRN_TYPE_NUMBER; v->bool_val = 1; v->integer = q; v->number = (double)q; v->str = 0;
 }
+
 /** ABI 7: set *v to the float d. */
+/**
+ * @brief Set a value to a float.
+ * 
+ * @param v The value.
+ * @param d The float.
+ */
 static inline void vyrn_value_set_float(VyrnValue *v, double d) {
   v->type = VYRN_TYPE_NUMBER; v->bool_val = 2; v->number = d; v->integer = 0; v->str = 0;
 }
+
 /** ABI 7: non-zero when *v is a NUMBER integer subtype. */
+/**
+ * @brief Check if a value is an integer.
+ * 
+ * @param v The value.
+ * @return The result of the check.
+ */
 static inline int vyrn_value_is_integer(const VyrnValue *v) {
   return v && v->type == VYRN_TYPE_NUMBER && v->bool_val == 1;
 }
+
 /** ABI 7: write the integer representation of *v into *out (Lua tointegerx, no strings). */
+/**
+ * @brief Convert a value to an integer.
+ * 
+ * @param v The value.
+ * @param out The output integer.
+ * @return The result of the conversion.
+ */
 static inline int vyrn_value_to_integer(const VyrnValue *v, int64_t *out) {
   if (!v || !out || v->type != VYRN_TYPE_NUMBER) return 0;
   if (v->bool_val == 1) { *out = v->integer; return 1; }
@@ -96,16 +138,44 @@ static inline int vyrn_value_to_integer(const VyrnValue *v, int64_t *out) {
     *out = (int64_t)d; return 1; }
 }
 
+/**
+ * @brief A callback function for host functions.
+ * 
+ * @param userdata The userdata.
+ * @param args The arguments.
+ * @param argc The number of arguments.
+ * @param out The output value.
+ * @return The result of the function.
+ */
 typedef int (*VyrnHostFn)(void *userdata, const VyrnValue *args, int argc, VyrnValue *out);
+
+/**
+ * @brief A callback function for logging.
+ * 
+ * @param userdata The userdata.
+ * @param utf8_line The UTF-8 line.
+ */
 typedef void (*VyrnLogFn)(void *userdata, const char *utf8_line);
 
-/** @return ABI integer (must equal VYRN_ABI_VERSION). */
+/**
+ * @brief Get the ABI integer.
+ * 
+ * @return The ABI integer (must equal VYRN_ABI_VERSION).
+ */
 VYRN_API int         vyrn_abi_version(void);
 
-/** @return Product version string owned by the DLL (never NULL). */
+/**
+ * @brief Get the product version string.
+ * 
+ * @return The product version string owned by the DLL (never NULL).
+ */
 VYRN_API const char *vyrn_version(void);
 
-/** @return New VM handle, or NULL on failure. */
+/**
+ * @brief Create a new VM handle.
+ * 
+ * @return The new VM handle, or NULL on failure.
+ */
 VYRN_API VyrnVM     *vyrn_create(void);
 
 /**

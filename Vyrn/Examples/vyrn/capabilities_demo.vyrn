@@ -1,8 +1,31 @@
 -- vyrn: 12
 -- Capability gates: http.* and process.run are off unless the CLI grants them.
 -- Always exits 0; safe to run in CI without --allow-net or --allow-process.
+-- Portable: process probe uses /bin/echo on non-Windows and cmd.exe on Windows.
 
 let net = require("net.util")
+
+@doc("True when err is the disabled --allow-process message")
+def is_disabled_process(err) -> bool
+  let s = tostring(err)
+  return string.find(s, "process access is disabled", 1, true) ~= nil
+end
+
+@doc("True on Windows hosts (env heuristics; no path.sep API)")
+def is_windows() -> bool
+  let osname = os.getenv("OS")
+  if osname and string.find(osname, "Windows", 1, true) then return true end
+  if os.getenv("WINDIR") or os.getenv("SystemRoot") then return true end
+  return false
+end
+
+@doc("Host argv for a no-op echo (Windows cmd vs POSIX /bin/echo)")
+def process_probe_argv()
+  if is_windows() then
+    return { "cmd.exe", "/c", "echo", "1" }
+  end
+  return { "/bin/echo", "1" }
+end
 
 @doc("Print whether pcall saw a disabled-capability error string")
 def probe_http()
@@ -16,15 +39,9 @@ def probe_http()
   print("net", net.is_disabled_net(err))
 end
 
-@doc("True when err is the disabled --allow-process message")
-def is_disabled_process(err) -> bool
-  let s = tostring(err)
-  return string.find(s, "process access is disabled", 1, true) ~= nil
-end
-
 def probe_process()
   let ok, err = pcall(function()
-    return process.run({ "cmd.exe", "/c", "echo", "1" }, { timeout_ms = 5000 })
+    return process.run(process_probe_argv(), { timeout_ms = 5000 })
   end)
   if ok then
     print("process", "allowed")
