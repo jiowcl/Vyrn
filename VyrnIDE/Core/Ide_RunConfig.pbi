@@ -38,6 +38,58 @@ CompilerIf Defined(Ide_RunConfig, #PB_Constant) = #False
   Declare Ide_Editor_SavePrefs()
   Declare Ide_RunConfig_BeginShipEnv()
   Declare Ide_RunConfig_EndShipEnv()
+  Declare Ide_RunConfig_LoadProject(root.s)
+  Declare Ide_RunConfig_SaveProject(root.s)
+
+  ; <summary>
+  ; Sidecar ini beside the project root for workDir / scriptArgs.
+  ; </summary>
+  ; <param name="root">string</param>
+  ; <returns>string</returns>
+  Procedure.s Ide_RunConfig_ProjectFile(root.s)
+    Protected r.s = root
+    If r = ""
+      ProcedureReturn ""
+    EndIf
+    If Right(r, 1) <> "\" And Right(r, 1) <> "/"
+      r = r + "\"
+    EndIf
+    ProcedureReturn r + "vyrnide.project.ini"
+  EndProcedure
+
+  ; <summary>
+  ; Load project-scoped workDir / scriptArgs (if the sidecar exists).
+  ; </summary>
+  ; <param name="root">string</param>
+  Procedure Ide_RunConfig_LoadProject(root.s)
+    Protected path.s = Ide_RunConfig_ProjectFile(root)
+    If path = "" Or FileSize(path) < 0
+      ProcedureReturn
+    EndIf
+    If OpenPreferences(path)
+      PreferenceGroup("run")
+      Ide_RunCfg_WorkDir = ReadPreferenceString("workDir", Ide_RunCfg_WorkDir)
+      Ide_RunCfg_ScriptArgs = ReadPreferenceString("scriptArgs", Ide_RunCfg_ScriptArgs)
+      ClosePreferences()
+    EndIf
+  EndProcedure
+
+  ; <summary>
+  ; Persist project-scoped workDir / scriptArgs next to the project root.
+  ; </summary>
+  ; <param name="root">string</param>
+  Procedure Ide_RunConfig_SaveProject(root.s)
+    Protected path.s = Ide_RunConfig_ProjectFile(root)
+    If path = ""
+      ProcedureReturn
+    EndIf
+    If CreatePreferences(path)
+      PreferenceGroup("run")
+      WritePreferenceString("workDir", Ide_RunCfg_WorkDir)
+      WritePreferenceString("scriptArgs", Ide_RunCfg_ScriptArgs)
+      ClosePreferences()
+    EndIf
+  EndProcedure
 
   ; <summary>
   ; Apply run configuration to the loaded VM (call after Vyrn_Ensure).
@@ -261,6 +313,9 @@ CompilerIf Defined(Ide_RunConfig, #PB_Constant) = #False
                 Ide_RunCfg_Cmake = Trim(GetGadgetText(gCmake))
                 Ide_RunCfg_ShipPathExtra = Trim(GetGadgetText(gShipPath))
                 Ide_Editor_SavePrefs()
+                If Ide_ProjectRoot <> ""
+                  Ide_RunConfig_SaveProject(Ide_ProjectRoot)
+                EndIf
                 ok = #True
                 done = #True
               Case gCancel

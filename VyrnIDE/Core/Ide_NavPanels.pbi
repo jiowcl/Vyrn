@@ -195,6 +195,49 @@ CompilerIf Defined(Ide_NavPanels, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
+  ; Show Symbol Outline context menu.
+  ; </summary>
+  Procedure Ide_Nav_OutlinePopupShow()
+    If IsMenu(#POP_OUTLINE) = 0 Or IsGadget(#GAD_OUTLINE) = 0
+      ProcedureReturn
+    EndIf
+    If GetGadgetState(#GAD_OUTLINE) < 0
+      ProcedureReturn
+    EndIf
+    DisplayPopupMenu(#POP_OUTLINE, WindowID(#WIN_IDE))
+  EndProcedure
+
+  ; <summary>
+  ; Dispatch #POP_OUT_* items.
+  ; </summary>
+  Procedure Ide_Nav_OutlineHandlePopup(menuId.i)
+    Protected idx.i, cap.s, name.s, sp.i
+    If IsGadget(#GAD_OUTLINE) = 0
+      ProcedureReturn
+    EndIf
+    idx = GetGadgetState(#GAD_OUTLINE)
+    If idx < 0
+      ProcedureReturn
+    EndIf
+    Select menuId
+      Case #POP_OUT_GOTO
+        Ide_Nav_OutlineActivate()
+      Case #POP_OUT_COPY_NAME
+        cap = GetGadgetItemText(#GAD_OUTLINE, idx, 0)
+        sp = FindString(cap, " ", 1)
+        If sp > 0
+          name = Trim(Mid(cap, sp + 1))
+        Else
+          name = Trim(cap)
+        EndIf
+        If name <> ""
+          SetClipboardText(name)
+          Ide_Ui_SetStatus(Ide_I18n_Pick("Copied path", "project.copied"))
+        EndIf
+    EndSelect
+  EndProcedure
+
+  ; <summary>
   ; IDE: Nav ErrorsClear.
   ; </summary>
   Procedure Ide_Nav_ErrorsClear()

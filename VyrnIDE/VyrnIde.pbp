@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<project xmlns="http://www.purebasic.com/namespace" version="1.0" creator="PureBasic 6.41 (Windows - x64)">
+<project xmlns="http://www.purebasic.com/namespace" version="1.0" creator="PureBasic 6.50 (Windows - x64)">
   <section name="config">
     <options closefiles="1" openmode="0" name="Vyrn IDE for Vyrn VM Compiler"/>
     <buildwindow autoclose="1"/>
@@ -8,20 +8,20 @@
   <section name="data">
     <explorer view="C:\ProgramData\PureBasic\Examples\" pattern="0"/>
     <log show="1"/>
-    <lastopen date="2026-12-02 14:41" user="Fred" host="DESKTOP-AMI620D"/>
+    <lastopen date="2026-12-08 12:23" user="Fred" host="DESKTOP-AMI620D"/>
   </section>
   <section name="files">
     <file name="Core\Ide_Ui.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="0c78687b47cc69ae6ccb7e992558ca9a"/>
+      <fingerprint md5="bd4aced5a8b03a090aa7541417172f39"/>
     </file>
     <file name="VyrnIde.pb">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="+"/>
-      <fingerprint md5="bfb7f37c7e67f66313471dcca63156e1"/>
+      <fingerprint md5="618bcacb7b920e6afaf80d3f4558cc9f"/>
     </file>
     <file name="Core\Ide_Commands.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="2de36fb99efd2d0f4e96dbb751b893de"/>
+      <fingerprint md5="bae461d3f219717739b09aa7e6ed1de1"/>
     </file>
     <file name="Core\Ide_Diag.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -29,7 +29,7 @@
     </file>
     <file name="Core\Ide_Editor.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="9d72c51a1f6833fd768afb270f3d7b25"/>
+      <fingerprint md5="f9586e2138a4f8b30f15acd4ffafd43a"/>
     </file>
     <file name="Core\Ide_Highlight.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -37,11 +37,7 @@
     </file>
     <file name="Core\Ide_Runner.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="34d4a469f82a1ed2f1c6f17f7d547a58"/>
-    </file>
-    <file name="..\..\..\PersonalCompany\LuaLiteVM\include\vyrn.pbi">
-      <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="4105cd80d45be6c36771c6f28222f1ff"/>
+      <fingerprint md5="30d28c0843f319efb642dd612978d438"/>
     </file>
     <file name="Core\Ide_EditorAssist.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -49,7 +45,7 @@
     </file>
     <file name="Core\Ide_EditorPrefs.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="d3716b530d2d449026116f06ff5985a5"/>
+      <fingerprint md5="f9dc4166e0dea672cbc9f1ea753d2864"/>
     </file>
     <file name="Core\Ide_Extensions.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -69,7 +65,7 @@
     </file>
     <file name="Core\Ide_Project.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="5ebe96d65e35719ea53b92536496e854"/>
+      <fingerprint md5="4b9e9646f2d0a2af21d4779d8af660e9"/>
     </file>
     <file name="Core\Ide_Repl.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -77,7 +73,7 @@
     </file>
     <file name="Core\Ide_RunConfig.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="0bca1eb6653e8f122f1a348131ef89ac"/>
+      <fingerprint md5="c897e8680cdf3b3db63bab0af2a07014"/>
     </file>
     <file name="Core\Ide_Samples.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -93,7 +89,7 @@
     </file>
     <file name="Core\Ide_Version.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="d776817075c15f4dcecf9ee2cbfec55b"/>
+      <fingerprint md5="4cb9c9caee7a9256e462bdde50d218b6"/>
     </file>
     <file name="Core\Ide_RuntimeHealth.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -105,7 +101,7 @@
     </file>
     <file name="Core\Ide_NavPanels.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="1efbcd4a2ab44d393c04a695027db758"/>
+      <fingerprint md5="fb21231a979218a994235cce46966f21"/>
     </file>
     <file name="Core\Ide_Welcome.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -121,7 +117,11 @@
     </file>
     <file name="Core\Ide_Git.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="670f20a1844af3092d819def7145b175"/>
+      <fingerprint md5="daca5f89063ae75d596f50bd42bdb276"/>
+    </file>
+    <file name="..\Vyrn\Native\include\vyrn.pbi">
+      <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
+      <fingerprint md5="4105cd80d45be6c36771c6f28222f1ff"/>
     </file>
   </section>
   <section name="targets">
@@ -134,8 +134,8 @@
       <temporaryexe value="source"/>
       <icon enable="1">vyrn.ico</icon>
       <versioninfo enable="1">
-        <field0 value="1.2.20.0"/>
-        <field1 value="1.2.20.0"/>
+        <field0 value="1.2.21.0"/>
+        <field1 value="1.2.21.0"/>
         <field2 value="Inwazy Technology"/>
         <field3 value="Vyrn IDE"/>
         <field4 value="1.2"/>

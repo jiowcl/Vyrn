@@ -133,6 +133,8 @@ CompilerIf Defined(Ide_EditorPrefs, #PB_Constant) = #False
       Ide_GitShipDirtyWarn = ReadPreferenceInteger("shipDirtyWarn", 1)
       Ide_GitDiffMode = ReadPreferenceString("diffMode", "code")
       Ide_GitTabMark = ReadPreferenceInteger("tabGitMark", 1)
+      PreferenceGroup("ui")
+      Ide_StartupInvisible = ReadPreferenceInteger("startupInvisible", 1)
       PreferenceGroup("run")
       Ide_RunCfg_MaxLoops = ReadPreferenceInteger("maxLoops", 0)
       Ide_RunCfg_MaxCalls = ReadPreferenceInteger("maxCalls", 256)
@@ -165,6 +167,9 @@ CompilerIf Defined(Ide_EditorPrefs, #PB_Constant) = #False
         Ide_ProjEntryPath(i) = ReadPreferenceString("e" + Str(i), "")
       Next
       ClosePreferences()
+      If Ide_ProjectRoot <> ""
+        Ide_RunConfig_LoadProject(Ide_ProjectRoot)
+      EndIf
     EndIf
     Ide_I18n_Load()
     If Ide_UiLangPinned = #False
@@ -230,6 +235,8 @@ CompilerIf Defined(Ide_EditorPrefs, #PB_Constant) = #False
       WritePreferenceInteger("shipDirtyWarn", Ide_GitShipDirtyWarn)
       WritePreferenceString("diffMode", Ide_GitDiffMode)
       WritePreferenceInteger("tabGitMark", Ide_GitTabMark)
+      PreferenceGroup("ui")
+      WritePreferenceInteger("startupInvisible", Ide_StartupInvisible)
       PreferenceGroup("project")
       WritePreferenceString("root", Ide_ProjectRoot)
       WritePreferenceInteger("visible", Ide_ProjectVisible)

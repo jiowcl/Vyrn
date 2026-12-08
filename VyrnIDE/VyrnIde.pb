@@ -133,6 +133,7 @@ Repeat
   EndIf
   Ide_AutoSave_Poll()
   Ide_Ui_PollWindowSize()
+  Ide_Editor_PollTabStripMenu()
 
   If Ide_SplitDragging
     If Ide_Ui_LmbDown()
@@ -214,6 +215,8 @@ Repeat
         Case #GAD_OUTLINE
           If EventType() = #PB_EventType_LeftDoubleClick
             Ide_Nav_OutlineActivate()
+          ElseIf EventType() = #PB_EventType_RightClick
+            Ide_Nav_OutlinePopupShow()
           EndIf
         Case #GAD_ERRLIST
           If EventType() = #PB_EventType_LeftDoubleClick
@@ -228,6 +231,7 @@ Repeat
             Ide_Ui_GitPopupShow()
           EndIf
         Case #GAD_TABS
+          ; PanelGadget has no RightClick; tab menu via Ide_Editor_PollTabStripMenu().
           Ide_Editor_SyncActive()
         Case #GAD_FIND_NEXT
           Ide_Editor_FindNext()
@@ -276,7 +280,7 @@ Until quit
 
 Ide_Runner_Shutdown()
 End
-; IDE Options = PureBasic 6.41 (Windows - x64)
+; IDE Options = PureBasic 6.50 (Windows - x64)
 ; CursorPosition = 21
 ; Folding = -
 ; Optimizer

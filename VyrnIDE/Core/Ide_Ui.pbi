@@ -77,6 +77,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Ui_HandleStatusPopup(menuId.i)
   Declare Ide_Ui_EndStartupPaint()
   Declare Ide_Ui_ActivateMainWindow()
+  Declare.i Ide_Ui_RmbDown()
 
   Global Ide_StatusBase.s = ""
   Global Ide_StatusShipDir.s = ""
@@ -189,7 +190,23 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #POP_EDIT_REVEAL
   EndEnumeration
 
+  Enumeration 610
+    #POP_TAB = 610
+    #POP_TAB_CLOSE
+    #POP_TAB_CLOSE_OTHERS
+    #POP_TAB_COPY_PATH
+    #POP_TAB_REVEAL
+  EndEnumeration
+
+  Enumeration 620
+    #POP_OUTLINE = 620
+    #POP_OUT_GOTO
+    #POP_OUT_COPY_NAME
+  EndEnumeration
+
   Global Ide_SyncPromptDone.i = #False
+  Global Ide_StartupInvisible.i = #True
+  Global Ide_TabPopupIdx.i = -1
 
   ; SetMenuTitleText(#MENU_MAIN, index, ...)  -  order matches MenuTitle() in Ide_Ui_CreateMenus.
   #Ide_MnuTitle_File = 0
@@ -360,15 +377,19 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   CompilerIf Defined(EM_REPLACESEL, #PB_Constant) = #False
     #EM_REPLACESEL = 194
   CompilerEndIf
+
   CompilerIf Defined(EM_SETRECT, #PB_Constant) = #False
     #EM_SETRECT = 179
   CompilerEndIf
+
   CompilerIf Defined(WM_SIZE, #PB_Constant) = #False
     #WM_SIZE = 5
   CompilerEndIf
+
   CompilerIf Defined(WM_SETREDRAW, #PB_Constant) = #False
     #WM_SETREDRAW = 11
   CompilerEndIf
+
   #Ide_RDW_INVALIDATE = 1
   #Ide_RDW_ERASE = 4
   #Ide_RDW_ALLCHILDREN = $80
@@ -377,28 +398,35 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   #Ide_SWP_NOZORDER = 4
   #Ide_SWP_NOACTIVATE = $10
   #Ide_SWP_NOCOPYBITS = $100
+
   Structure Ide_Rect
     left.l
     top.l
     right.l
     bottom.l
   EndStructure
+
   CompilerIf Defined(EM_SETCHARFORMAT, #PB_Constant) = #False
     #EM_SETCHARFORMAT = 1092
   CompilerEndIf
+
   CompilerIf Defined(CFM_COLOR, #PB_Constant) = #False
     #CFM_COLOR = $40000000
   CompilerEndIf
+
   CompilerIf Defined(SCF_SELECTION, #PB_Constant) = #False
     #SCF_SELECTION = 1
   CompilerEndIf
+
   CompilerIf Defined(CCM_SETUNICODEFORMAT, #PB_Constant) = #False
     #CCM_SETUNICODEFORMAT = 8197
   CompilerEndIf
+
   ; VK_OEM_2  -  '/' on US keyboards (Ctrl+/ toggle comment)
   CompilerIf Defined(PB_Shortcut_Slash, #PB_Constant) = #False
     #PB_Shortcut_Slash = 191
   CompilerEndIf
+
   CompilerIf Defined(PB_Shortcut_Return, #PB_Constant) = #False
     #PB_Shortcut_Return = 13
   CompilerEndIf
@@ -900,6 +928,9 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     Ide_Ui_ApplyPopupLabels()
   EndProcedure
 
+  ; <summary>
+  ; Ide_Ui_GitPopupShow
+  ; </summary>
   Procedure Ide_Ui_GitPopupShow()
     If IsMenu(#POP_GIT) = #False
       ProcedureReturn
@@ -913,6 +944,9 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     DisplayPopupMenu(#POP_GIT, WindowID(#WIN_IDE))
   EndProcedure
 
+  ; <summary>
+  ; Ide_Ui_CreateErrorsPopup
+  ; </summary>
   Procedure Ide_Ui_CreateErrorsPopup()
     If CreatePopupMenu(#POP_ERRORS) = 0
       ProcedureReturn
@@ -1013,6 +1047,16 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       SetMenuItemText(#POP_EDITOR, #POP_EDIT_COPY_PATH, Ide_I18n_Pick("Copy file path", "pop.edit_copy_path"))
       SetMenuItemText(#POP_EDITOR, #POP_EDIT_REVEAL, Ide_I18n_Pick("Reveal in Explorer", "pop.edit_reveal"))
     EndIf
+    If IsMenu(#POP_TAB)
+      SetMenuItemText(#POP_TAB, #POP_TAB_CLOSE, Ide_I18n_Pick("Close tab", "pop.tab_close"))
+      SetMenuItemText(#POP_TAB, #POP_TAB_CLOSE_OTHERS, Ide_I18n_Pick("Close other tabs", "pop.tab_close_others"))
+      SetMenuItemText(#POP_TAB, #POP_TAB_COPY_PATH, Ide_I18n_Pick("Copy file path", "pop.edit_copy_path"))
+      SetMenuItemText(#POP_TAB, #POP_TAB_REVEAL, Ide_I18n_Pick("Reveal in Explorer", "pop.edit_reveal"))
+    EndIf
+    If IsMenu(#POP_OUTLINE)
+      SetMenuItemText(#POP_OUTLINE, #POP_OUT_GOTO, Ide_I18n_Pick("Go to symbol", "pop.outline_goto"))
+      SetMenuItemText(#POP_OUTLINE, #POP_OUT_COPY_NAME, Ide_I18n_Pick("Copy symbol name", "pop.outline_copy"))
+    EndIf
   EndProcedure
   
   ; <summary>
@@ -1051,6 +1095,34 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     MenuItem(#POP_EDIT_REVEAL, "Reveal in Explorer")
   EndProcedure
 
+  ; <summary>
+  ; Ide_Ui_CreateTabPopup
+  ; </summary>
+  Procedure Ide_Ui_CreateTabPopup()
+    If CreatePopupMenu(#POP_TAB) = 0
+      ProcedureReturn
+    EndIf
+    MenuItem(#POP_TAB_CLOSE, "Close tab")
+    MenuItem(#POP_TAB_CLOSE_OTHERS, "Close other tabs")
+    MenuBar()
+    MenuItem(#POP_TAB_COPY_PATH, "Copy file path")
+    MenuItem(#POP_TAB_REVEAL, "Reveal in Explorer")
+  EndProcedure
+
+  ; <summary>
+  ; Ide_Ui_CreateOutlinePopup
+  ; </summary>
+  Procedure Ide_Ui_CreateOutlinePopup()
+    If CreatePopupMenu(#POP_OUTLINE) = 0
+      ProcedureReturn
+    EndIf
+    MenuItem(#POP_OUT_GOTO, "Go to symbol")
+    MenuItem(#POP_OUT_COPY_NAME, "Copy symbol name")
+  EndProcedure
+
+  ; <summary>
+  ; Ide_Ui_CreateProjectPopup
+  ; </summary>
   Procedure Ide_Ui_CreateProjectPopup()
     If CreatePopupMenu(#POP_PROJECT) = 0
       ProcedureReturn
@@ -1138,6 +1210,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; Keep status TextGadget above the output RichEdit (Windows z-order bleed).
   ; Raise a gadget HWND so it receives clicks above overlapping siblings (Windows).
   ; </summary>
+  ; <param name="gadget">integer</param>
   Procedure Ide_Ui_RaiseGadgetTop(gadget.i)
     Protected u32.i, fnPos.i, hs.i
     CompilerIf #PB_Compiler_OS = #PB_OS_Windows
@@ -1185,6 +1258,28 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       EndIf
     CompilerEndIf
     ProcedureReturn MouseButton(#PB_MouseButton_Left)
+  EndProcedure
+
+  ; <summary>
+  ; Right mouse down (Windows async; PanelGadget does not emit #PB_EventType_RightClick).
+  ; </summary>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Ui_RmbDown()
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      Protected u32.i, fn.i
+      u32 = OpenLibrary(#PB_Any, "user32.dll")
+      If u32
+        fn = GetFunction(u32, "GetAsyncKeyState")
+        If fn
+          If (CallFunctionFast(fn, $02) & $8000)
+            CloseLibrary(u32)
+            ProcedureReturn #True
+          EndIf
+        EndIf
+        CloseLibrary(u32)
+      EndIf
+    CompilerEndIf
+    ProcedureReturn MouseButton(#PB_MouseButton_Right)
   EndProcedure
 
   ; <summary>
@@ -1728,10 +1823,13 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; </summary>
   Procedure Ide_Ui_EndStartupPaint()
     Ide_Ui_SetMainRedraw(#True)
-    If IsWindow(#WIN_IDE)
-      HideWindow(#WIN_IDE, #False)
-      Ide_Ui_ActivateMainWindow()
+    If IsWindow(#WIN_IDE) = 0
+      ProcedureReturn
     EndIf
+    If Ide_StartupInvisible
+      HideWindow(#WIN_IDE, #False)
+    EndIf
+    Ide_Ui_ActivateMainWindow()
   EndProcedure
 
   ; <summary>
@@ -2928,7 +3026,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; </summary>
   ; <returns>#True on success; #False if OpenWindow fails.</returns>
   Procedure.i Ide_Ui_CreateWindow()
-    Protected flags.i = #PB_Window_SystemMenu | #PB_Window_MinimizeGadget | #PB_Window_MaximizeGadget | #PB_Window_SizeGadget | #PB_Window_Invisible
+    Protected flags.i = #PB_Window_SystemMenu | #PB_Window_MinimizeGadget | #PB_Window_MaximizeGadget | #PB_Window_SizeGadget
     Protected wx.i, wy.i, ww.i, wh.i
 
     ww = Ide_PrefWinW
@@ -2947,6 +3045,9 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       wy = #PB_Ignore
       flags | #PB_Window_ScreenCentered
     EndIf
+    If Ide_StartupInvisible
+      flags | #PB_Window_Invisible
+    EndIf
 
     If OpenWindow(#WIN_IDE, wx, wy, ww, wh, "Vyrn IDE", flags) = 0
       ProcedureReturn #False
@@ -2958,6 +3059,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
 
     Ide_Ui_CreateMenus()
     Ide_Ui_CreateEditorPopup()
+    Ide_Ui_CreateTabPopup()
+    Ide_Ui_CreateOutlinePopup()
     Ide_Ui_CreateProjectPopup()
 
     ButtonGadget(#GAD_TOOL_OPEN, 8, 6, 70, 24, "Open")

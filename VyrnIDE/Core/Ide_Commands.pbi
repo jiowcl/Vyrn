@@ -147,8 +147,9 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
       dllHint = "(not loaded)"
     EndIf
 
-    msg = "Vyrn IDE " + Ide_App_ReadVersion() + Chr(10) + Chr(10)
+    msg = "Vyrn IDE" + Chr(10) + Chr(10)
     msg = msg + Ide_I18n_Pick("Author: Jiowcl - Ji-Feng Tsai (jiowcl@gmail.com)", "about.author") + Chr(10)
+    msg = msg + Ide_I18n_Pick("Shell: ", "about.shell") + Ide_App_ReadShellVersion() + Chr(10)
     msg = msg + Ide_I18n_Pick("Product: ", "about.product") + Ide_App_ReadVersion() + Chr(10)
     msg = msg + Ide_I18n_Pick("Runtime: Vyrn ", "about.runtime") + Vyrn_ProductVersion() + " (ABI " + Str(Vyrn_Abi) + ")" + Chr(10)
     msg = msg + Ide_RuntimeHealth_AboutLine() + Chr(10) + Chr(10)
@@ -354,6 +355,10 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
         Ide_Project_HandlePopup(menuId)
       Case #POP_EDIT_CUT, #POP_EDIT_COPY, #POP_EDIT_PASTE, #POP_EDIT_SELECT_ALL, #POP_EDIT_RUN, #POP_EDIT_CHECK, #POP_EDIT_TOGGLE_COMMENT, #POP_EDIT_COPY_PATH, #POP_EDIT_REVEAL
         Ide_Editor_HandlePopup(menuId)
+      Case #POP_TAB_CLOSE, #POP_TAB_CLOSE_OTHERS, #POP_TAB_COPY_PATH, #POP_TAB_REVEAL
+        Ide_Editor_HandleTabPopup(menuId)
+      Case #POP_OUT_GOTO, #POP_OUT_COPY_NAME
+        Ide_Nav_OutlineHandlePopup(menuId)
       Case #MNU_LIVE_CHECK
         Ide_LiveCheckEnabled = Bool(Ide_LiveCheckEnabled = 0)
         SetMenuItemState(#MENU_MAIN, #MNU_LIVE_CHECK, Ide_LiveCheckEnabled)
@@ -400,6 +405,10 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
           Ide_Git_HandlePopup(menuId)
         ElseIf menuId >= #POP_EDIT_CUT And menuId <= #POP_EDIT_REVEAL
           Ide_Editor_HandlePopup(menuId)
+        ElseIf menuId >= #POP_TAB_CLOSE And menuId <= #POP_TAB_REVEAL
+          Ide_Editor_HandleTabPopup(menuId)
+        ElseIf menuId >= #POP_OUT_GOTO And menuId <= #POP_OUT_COPY_NAME
+          Ide_Nav_OutlineHandlePopup(menuId)
         ElseIf menuId >= #MNU_MRU_0 And menuId <= #MNU_MRU_9
           If Ide_Runner_IsBusy() = #False
             Ide_Editor_OpenMru(menuId - #MNU_MRU_0)

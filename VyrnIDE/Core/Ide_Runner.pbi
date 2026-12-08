@@ -75,10 +75,6 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   Declare Ide_Extensions_OnShipFinish(ok.i)
   Declare Ide_Runner_Stop()
 
-  Procedure.s Ide_Runner_LastScriptPath()
-    ProcedureReturn Ide_RunPath
-  EndProcedure
-
   Declare Ide_Runner_SetUiRunning(running.i)
   Declare Ide_Runner_Enqueue(kind.i, text.s)
   Declare Ide_Runner_StartThread(path.s, useEval.i, text.s)
@@ -98,6 +94,15 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   Declare Ide_Git_RunJob()
   Declare Ide_Git_OnJobFinish()
   Declare.i Ide_Git_ConfirmShipOk(shipPath.s)
+  Declare.i Ide_Git_IsPending()
+
+  ; <summary>
+  ; Ide_Runner_LastScriptPath
+  ; </summary>
+  ; <returns>string</returns>
+  Procedure.s Ide_Runner_LastScriptPath()
+    ProcedureReturn Ide_RunPath
+  EndProcedure
 
   ; <summary>
   ; Lock Vyrn.dll API for the current thread (no nesting).
@@ -122,7 +127,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   ; </summary>
   ; <returns>integer</returns>
   Procedure.i Ide_Runner_GuardRun()
-    If Ide_JobBusy
+    If Ide_JobBusy Or Ide_Git_IsPending()
       Ide_Ui_OutputAppend("[warn] " + Ide_I18n_Pick("cannot run: background job in progress (compile, check, git, or ship)", "out.run_block_job"))
       Ide_Ui_SetStatus(Ide_I18n_Pick("Ready | wait for the current job to finish", "status.run_block_job"))
       ProcedureReturn #False
@@ -136,6 +141,8 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   ; <summary>
   ; Quote a path for CreateProcess: strip a trailing "\" so closing "\"" is not escaped.
   ; </summary>
+  ; <param name="path">string</param>
+  ; <returns>string</returns>
   Procedure.s Ide_Runner_QuoteCmdArg(path.s)
     Protected t.s = path
     Protected q.s = Chr(34)

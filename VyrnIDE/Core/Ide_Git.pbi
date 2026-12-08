@@ -25,6 +25,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   Global Ide_GitOnPath.i = -1 ; -1 unknown, 0 no, 1 yes
   Global Ide_GitPending.i = #False
   Global Ide_GitJobShowOutput.i = #False
+
   Global Ide_GitDirtyCount.i = 0
   Global Dim Ide_GitDirtyPath.s(#Ide_GitDirtyMax - 1)
   Global Dim Ide_GitDirtyStat.s(#Ide_GitDirtyMax - 1)
@@ -36,6 +37,13 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   Global Ide_JobGitDirtyCount.i = 0
   Global Dim Ide_JobGitDirtyPath.s(#Ide_GitDirtyMax - 1)
   Global Dim Ide_JobGitDirtyStat.s(#Ide_GitDirtyMax - 1)
+
+  ; <summary>
+  ; #True when a git status refresh is queued but the job has not started yet.
+  ; </summary>
+  Procedure.i Ide_Git_IsPending()
+    ProcedureReturn Ide_GitPending
+  EndProcedure
 
   ; <summary>
   ; True when fullPath appears in the last porcelain refresh (case-insensitive).

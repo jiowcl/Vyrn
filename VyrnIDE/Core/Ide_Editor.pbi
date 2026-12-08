@@ -201,11 +201,20 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   CompilerIf Defined(SCI_LINEFROMPOSITION, #PB_Constant) = #False
     #SCI_LINEFROMPOSITION = 2166
   CompilerEndIf
+  CompilerIf Defined(TCM_HITTEST, #PB_Constant) = #False
+    #TCM_HITTEST = $130D
+  CompilerEndIf
 
   Structure Ide_Tab
     gadget.i
     path.s
     untitled.i
+  EndStructure
+
+  Structure Ide_TcHitTest
+    x.l
+    y.l
+    flags.l
   EndStructure
 
   Global Dim Ide_Tabs.Ide_Tab(31)
@@ -1229,39 +1238,184 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Close the active tab after save confirm; opens a new untitled if none remain.
+  ; Close tab at index after save confirm; opens untitled if none remain.
   ; </summary>
-  Procedure Ide_Editor_CloseTab()
-    Protected idx.i, i.i
-    idx = Ide_Editor_ActiveIndex()
-    
-    If idx < 0
-      ProcedureReturn
+  ; <param name="idx">Tab index.</param>
+  ; <returns>#True if closed; #False if cancelled or invalid.</returns>
+  Procedure.i Ide_Editor_CloseTabIndex(idx.i)
+    Protected i.i
+    If idx < 0 Or idx >= Ide_TabCount
+      ProcedureReturn #False
     EndIf
-    
     If Ide_Editor_ConfirmSaveTab(idx) = #False
-      ProcedureReturn
+      ProcedureReturn #False
     EndIf
-    
     RemoveGadgetItem(#GAD_TABS, idx)
-    
     For i = idx To Ide_TabCount - 2
       Ide_Tabs(i) = Ide_Tabs(i + 1)
     Next
-    
     Ide_TabCount = Ide_TabCount - 1
-    
     If Ide_TabCount < 1
       Ide_Editor_New()
     Else
       If idx >= Ide_TabCount
         idx = Ide_TabCount - 1
       EndIf
-      
       SetGadgetState(#GAD_TABS, idx)
       Ide_Editor_ResizeEditors()
       Ide_Editor_SyncActive()
     EndIf
+    ProcedureReturn #True
+  EndProcedure
+
+  ; <summary>
+  ; Close the active tab after save confirm; opens a new untitled if none remain.
+  ; </summary>
+  Procedure Ide_Editor_CloseTab()
+    Ide_Editor_CloseTabIndex(Ide_Editor_ActiveIndex())
+  EndProcedure
+
+  ; <summary>
+  ; Close every tab except the active one (save prompts per tab).
+  ; </summary>
+  Procedure Ide_Editor_CloseOtherTabs()
+    Protected keep.i, i.i
+    keep = Ide_Editor_ActiveIndex()
+    If keep < 0 Or Ide_TabCount < 2
+      ProcedureReturn
+    EndIf
+    For i = Ide_TabCount - 1 To 0 Step -1
+      If i = keep
+        Continue
+      EndIf
+      If Ide_Editor_CloseTabIndex(i) = #False
+        ProcedureReturn
+      EndIf
+      If i < keep
+        keep - 1
+      EndIf
+    Next
+  EndProcedure
+
+  ; <summary>
+  ; Tab index under window-client coords via TCM_HITTEST (-1 if none).
+  ; PanelGadget never emits RightClick; hit-test is required for the tab strip.
+  ; </summary>
+  Procedure.i Ide_Editor_TabHitTest(mx.i, my.i)
+    Protected hwnd.i, gx.i, gy.i, idx.i
+    Protected info.Ide_TcHitTest
+    If IsGadget(#GAD_TABS) = 0
+      ProcedureReturn -1
+    EndIf
+    hwnd = GadgetID(#GAD_TABS)
+    If hwnd = 0
+      ProcedureReturn -1
+    EndIf
+    gx = GadgetX(#GAD_TABS, #PB_Gadget_WindowCoordinate)
+    gy = GadgetY(#GAD_TABS, #PB_Gadget_WindowCoordinate)
+    info\x = mx - gx
+    info\y = my - gy
+    info\flags = 0
+    idx = SendMessage_(hwnd, #TCM_HITTEST, 0, @info)
+    If idx < 0 Or idx >= Ide_TabCount
+      ProcedureReturn -1
+    EndIf
+    ProcedureReturn idx
+  EndProcedure
+
+  ; <summary>
+  ; Show tab-strip context menu (optional hit index; else active tab).
+  ; </summary>
+  ; <param name="hitIdx">Tab index from hit-test, or -1 for GetGadgetState.</param>
+  Procedure Ide_Editor_TabPopupShow(hitIdx.i = -1)
+    Protected idx.i, onDisk.i, path.s
+    If IsMenu(#POP_TAB) = 0
+      ProcedureReturn
+    EndIf
+    idx = hitIdx
+    If idx < 0 Or idx >= Ide_TabCount
+      idx = GetGadgetState(#GAD_TABS)
+    EndIf
+    If idx < 0 Or idx >= Ide_TabCount
+      ProcedureReturn
+    EndIf
+    Ide_TabPopupIdx = idx
+    SetGadgetState(#GAD_TABS, idx)
+    Ide_Editor_SyncActive()
+    path = Ide_Tabs(idx)\path
+    onDisk = Bool(path <> "" And FileSize(path) >= 0)
+    DisableMenuItem(#POP_TAB, #POP_TAB_COPY_PATH, Bool(onDisk = 0))
+    DisableMenuItem(#POP_TAB, #POP_TAB_REVEAL, Bool(onDisk = 0))
+    DisableMenuItem(#POP_TAB, #POP_TAB_CLOSE_OTHERS, Bool(Ide_TabCount < 2))
+    DisplayPopupMenu(#POP_TAB, WindowID(#WIN_IDE))
+  EndProcedure
+
+  ; <summary>
+  ; Poll RMB on the PanelGadget tab header (PB Panel has no RightClick event).
+  ; </summary>
+  Procedure Ide_Editor_PollTabStripMenu()
+    Static wasDown.i
+    Protected down.i, mx.i, my.i, gx.i, gy.i, gw.i, th.i, hit.i
+    down = Ide_Ui_RmbDown()
+    If down And wasDown = 0 And IsGadget(#GAD_TABS) And IsWindow(#WIN_IDE)
+      mx = WindowMouseX(#WIN_IDE)
+      my = WindowMouseY(#WIN_IDE)
+      gx = GadgetX(#GAD_TABS, #PB_Gadget_WindowCoordinate)
+      gy = GadgetY(#GAD_TABS, #PB_Gadget_WindowCoordinate)
+      gw = GadgetWidth(#GAD_TABS)
+      th = GetGadgetAttribute(#GAD_TABS, #PB_Panel_TabHeight)
+      If th < 8
+        th = 28
+      EndIf
+      If mx >= gx And mx < gx + gw And my >= gy And my < gy + th
+        hit = Ide_Editor_TabHitTest(mx, my)
+        If hit >= 0
+          Ide_Editor_TabPopupShow(hit)
+        Else
+          Ide_Editor_TabPopupShow(-1)
+        EndIf
+      EndIf
+    EndIf
+    wasDown = down
+  EndProcedure
+
+  ; <summary>
+  ; Dispatch #POP_TAB_* items.
+  ; </summary>
+  Procedure Ide_Editor_HandleTabPopup(menuId.i)
+    Protected idx.i = Ide_TabPopupIdx
+    Protected path.s
+    Ide_TabPopupIdx = -1
+    If idx < 0 Or idx >= Ide_TabCount
+      idx = Ide_Editor_ActiveIndex()
+    EndIf
+    If idx < 0
+      ProcedureReturn
+    EndIf
+    SetGadgetState(#GAD_TABS, idx)
+    Ide_Editor_SyncActive()
+    path = Ide_Tabs(idx)\path
+    Select menuId
+      Case #POP_TAB_CLOSE
+        If Ide_Runner_IsBusy()
+          MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("Stop the running script before closing a tab.", "dlg.stop_before_close"), #PB_MessageRequester_Info)
+        Else
+          Ide_Editor_CloseTabIndex(idx)
+        EndIf
+      Case #POP_TAB_CLOSE_OTHERS
+        If Ide_Runner_IsBusy()
+          MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("Stop the running script before closing a tab.", "dlg.stop_before_close"), #PB_MessageRequester_Info)
+        Else
+          Ide_Editor_CloseOtherTabs()
+        EndIf
+      Case #POP_TAB_COPY_PATH
+        If path <> ""
+          SetClipboardText(path)
+          Ide_Ui_SetStatus(Ide_I18n_Pick("Copied path", "project.copied"))
+        EndIf
+      Case #POP_TAB_REVEAL
+        Ide_Editor_RevealInExplorer(path)
+    EndSelect
   EndProcedure
 
   ; <summary>
