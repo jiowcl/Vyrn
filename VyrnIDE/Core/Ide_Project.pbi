@@ -30,7 +30,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
   Declare.i Ide_Editor_LoadFile(path.s)
   Declare Ide_Git_OnWorkspaceChanged()
   Declare.i Ide_Git_IsPathDirty(fullPath.s)
-  Declare Ide_RunConfig_LoadProject(root.s)
+  Declare.i Ide_RunConfig_LoadProject(root.s)
   Declare Ide_Project_ListSetRedraw(enableRedraw.i)
   Declare Ide_Project_SideListsSetRedraw(enableRedraw.i)
   Declare Ide_Project_MruRefreshMenu()
@@ -540,11 +540,13 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
   EndProcedure
   
   ; <summary>
-  ; Ide_Project_SetRoot
+  ; Open a project folder: refresh tree, load entry + project Run config sidecar.
+  ; Status hints at Config toolbar when no vyrnide.project.ini yet.
   ; </summary>
-  ; <param name="path">string</param>
+  ; <param name="path">Project root folder path.</param>
   Procedure Ide_Project_SetRoot(path.s)
     Protected picked.s = Trim(path)
+    Protected loadedCfg.i
     If picked = ""
       ProcedureReturn
     EndIf
@@ -558,12 +560,16 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_PANEL, #True)
     Ide_Project_MruPush(picked)
     Ide_Project_ApplyEntryForRoot(picked)
-    Ide_RunConfig_LoadProject(picked)
+    loadedCfg = Ide_RunConfig_LoadProject(picked)
     Ide_Git_OnWorkspaceChanged()
     Ide_Ui_Layout()
     Ide_Editor_ResizeEditors()
     Ide_Editor_SavePrefs()
-    Ide_Ui_SetStatus(Ide_I18n_Pick("Project ", "project.set") + picked)
+    If loadedCfg
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Project ", "project.set") + picked + Ide_I18n_Pick(" | Run config loaded", "project.runcfg_loaded"))
+    Else
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Project ", "project.set") + picked + Ide_I18n_Pick(" | tip: toolbar Config for workdir / args", "project.runcfg_hint"))
+    EndIf
   EndProcedure
 
   ; <summary>

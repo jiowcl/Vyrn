@@ -1298,6 +1298,22 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
+  ; Close tabs with index greater than keepIdx (tabs to the right).
+  ; </summary>
+  ; <param name="keepIdx">Tab that stays open; indices keepIdx+1..end are closed.</param>
+  Procedure Ide_Editor_CloseTabsToRight(keepIdx.i)
+    Protected i.i
+    If keepIdx < 0 Or keepIdx >= Ide_TabCount - 1
+      ProcedureReturn
+    EndIf
+    For i = Ide_TabCount - 1 To keepIdx + 1 Step -1
+      If Ide_Editor_CloseTabIndex(i) = #False
+        ProcedureReturn
+      EndIf
+    Next
+  EndProcedure
+
+  ; <summary>
   ; Tab index under window-client coords via TCM_HITTEST (-1 if none).
   ; PanelGadget never emits RightClick; hit-test is required for the tab strip.
   ; </summary>
@@ -1347,41 +1363,76 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     DisableMenuItem(#POP_TAB, #POP_TAB_COPY_PATH, Bool(onDisk = 0))
     DisableMenuItem(#POP_TAB, #POP_TAB_REVEAL, Bool(onDisk = 0))
     DisableMenuItem(#POP_TAB, #POP_TAB_CLOSE_OTHERS, Bool(Ide_TabCount < 2))
+    DisableMenuItem(#POP_TAB, #POP_TAB_CLOSE_RIGHT, Bool(idx >= Ide_TabCount - 1))
     DisplayPopupMenu(#POP_TAB, WindowID(#WIN_IDE))
   EndProcedure
 
   ; <summary>
-  ; Poll RMB on the PanelGadget tab header (PB Panel has no RightClick event).
+  ; #True when window-client (mx,my) lies on the PanelGadget tab header band.
   ; </summary>
-  Procedure Ide_Editor_PollTabStripMenu()
-    Static wasDown.i
-    Protected down.i, mx.i, my.i, gx.i, gy.i, gw.i, th.i, hit.i
-    down = Ide_Ui_RmbDown()
-    If down And wasDown = 0 And IsGadget(#GAD_TABS) And IsWindow(#WIN_IDE)
-      mx = WindowMouseX(#WIN_IDE)
-      my = WindowMouseY(#WIN_IDE)
-      gx = GadgetX(#GAD_TABS, #PB_Gadget_WindowCoordinate)
-      gy = GadgetY(#GAD_TABS, #PB_Gadget_WindowCoordinate)
-      gw = GadgetWidth(#GAD_TABS)
-      th = GetGadgetAttribute(#GAD_TABS, #PB_Panel_TabHeight)
-      If th < 8
-        th = 28
-      EndIf
-      If mx >= gx And mx < gx + gw And my >= gy And my < gy + th
-        hit = Ide_Editor_TabHitTest(mx, my)
-        If hit >= 0
-          Ide_Editor_TabPopupShow(hit)
-        Else
-          Ide_Editor_TabPopupShow(-1)
-        EndIf
-      EndIf
+  ; <param name="mx">Window client X.</param>
+  ; <param name="my">Window client Y.</param>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Editor_PointerOnTabStrip(mx.i, my.i)
+    Protected gx.i, gy.i, gw.i, th.i
+    If IsGadget(#GAD_TABS) = 0
+      ProcedureReturn #False
     EndIf
-    wasDown = down
+    gx = GadgetX(#GAD_TABS, #PB_Gadget_WindowCoordinate)
+    gy = GadgetY(#GAD_TABS, #PB_Gadget_WindowCoordinate)
+    gw = GadgetWidth(#GAD_TABS)
+    th = GetGadgetAttribute(#GAD_TABS, #PB_Panel_TabHeight)
+    If th < 8
+      th = 28
+    EndIf
+    If mx >= gx And mx < gx + gw And my >= gy And my < gy + th
+      ProcedureReturn #True
+    EndIf
+    ProcedureReturn #False
   EndProcedure
 
   ; <summary>
-  ; Dispatch #POP_TAB_* items.
+  ; Poll RMB (context menu) and MMB (close tab) on the Panel tab header.
+  ; PanelGadget emits neither RightClick nor middle-click gadget events.
   ; </summary>
+  Procedure Ide_Editor_PollTabStripMenu()
+    Static wasRmb.i
+    Static wasMmb.i
+    Protected rmb.i, mmb.i, mx.i, my.i, hit.i
+    If IsGadget(#GAD_TABS) = 0 Or IsWindow(#WIN_IDE) = 0
+      wasRmb = 0
+      wasMmb = 0
+      ProcedureReturn
+    EndIf
+    mx = WindowMouseX(#WIN_IDE)
+    my = WindowMouseY(#WIN_IDE)
+    rmb = Ide_Ui_RmbDown()
+    mmb = Ide_Ui_MmbDown()
+    If rmb And wasRmb = 0 And Ide_Editor_PointerOnTabStrip(mx, my)
+      hit = Ide_Editor_TabHitTest(mx, my)
+      Ide_Editor_TabPopupShow(hit)
+    EndIf
+    If mmb And wasMmb = 0 And Ide_Editor_PointerOnTabStrip(mx, my)
+      hit = Ide_Editor_TabHitTest(mx, my)
+      If hit < 0
+        hit = Ide_Editor_ActiveIndex()
+      EndIf
+      If hit >= 0
+        If Ide_Runner_IsBusy()
+          Ide_Ui_SetStatus(Ide_I18n_Pick("Busy | wait for compile / check / git / ship", "status.run_block_job"))
+        Else
+          Ide_Editor_CloseTabIndex(hit)
+        EndIf
+      EndIf
+    EndIf
+    wasRmb = rmb
+    wasMmb = mmb
+  EndProcedure
+
+  ; <summary>
+  ; Dispatch #POP_TAB_* items from the tab-strip context menu.
+  ; </summary>
+  ; <param name="menuId">Popup menu item id.</param>
   Procedure Ide_Editor_HandleTabPopup(menuId.i)
     Protected idx.i = Ide_TabPopupIdx
     Protected path.s
@@ -1407,6 +1458,12 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
           MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("Stop the running script before closing a tab.", "dlg.stop_before_close"), #PB_MessageRequester_Info)
         Else
           Ide_Editor_CloseOtherTabs()
+        EndIf
+      Case #POP_TAB_CLOSE_RIGHT
+        If Ide_Runner_IsBusy()
+          MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("Stop the running script before closing a tab.", "dlg.stop_before_close"), #PB_MessageRequester_Info)
+        Else
+          Ide_Editor_CloseTabsToRight(idx)
         EndIf
       Case #POP_TAB_COPY_PATH
         If path <> ""

@@ -38,7 +38,7 @@ CompilerIf Defined(Ide_RunConfig, #PB_Constant) = #False
   Declare Ide_Editor_SavePrefs()
   Declare Ide_RunConfig_BeginShipEnv()
   Declare Ide_RunConfig_EndShipEnv()
-  Declare Ide_RunConfig_LoadProject(root.s)
+  Declare.i Ide_RunConfig_LoadProject(root.s)
   Declare Ide_RunConfig_SaveProject(root.s)
 
   ; <summary>
@@ -60,18 +60,21 @@ CompilerIf Defined(Ide_RunConfig, #PB_Constant) = #False
   ; <summary>
   ; Load project-scoped workDir / scriptArgs (if the sidecar exists).
   ; </summary>
-  ; <param name="root">string</param>
-  Procedure Ide_RunConfig_LoadProject(root.s)
+  ; <param name="root">Project root folder.</param>
+  ; <returns>#True when vyrnide.project.ini was read; #False if missing/unreadable.</returns>
+  Procedure.i Ide_RunConfig_LoadProject(root.s)
     Protected path.s = Ide_RunConfig_ProjectFile(root)
     If path = "" Or FileSize(path) < 0
-      ProcedureReturn
+      ProcedureReturn #False
     EndIf
     If OpenPreferences(path)
       PreferenceGroup("run")
       Ide_RunCfg_WorkDir = ReadPreferenceString("workDir", Ide_RunCfg_WorkDir)
       Ide_RunCfg_ScriptArgs = ReadPreferenceString("scriptArgs", Ide_RunCfg_ScriptArgs)
       ClosePreferences()
+      ProcedureReturn #True
     EndIf
+    ProcedureReturn #False
   EndProcedure
 
   ; <summary>

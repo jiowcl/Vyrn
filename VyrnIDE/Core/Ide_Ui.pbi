@@ -78,6 +78,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Ui_EndStartupPaint()
   Declare Ide_Ui_ActivateMainWindow()
   Declare.i Ide_Ui_RmbDown()
+  Declare.i Ide_Ui_MmbDown()
 
   Global Ide_StatusBase.s = ""
   Global Ide_StatusShipDir.s = ""
@@ -98,6 +99,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #GAD_TOOL_STOP
     #GAD_TOOL_SYNC
     #GAD_TOOL_RUN_ENTRY
+    #GAD_TOOL_RUNCFG
     #GAD_TABS
     #GAD_FIND_STR
     #GAD_FIND_NEXT
@@ -194,6 +196,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #POP_TAB = 610
     #POP_TAB_CLOSE
     #POP_TAB_CLOSE_OTHERS
+    #POP_TAB_CLOSE_RIGHT
     #POP_TAB_COPY_PATH
     #POP_TAB_REVEAL
   EndEnumeration
@@ -363,6 +366,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     #MNU_OPEN_CONFIG_FOLDER
     #MNU_FORMAT_DOC
     #MNU_RUN_JSON_RECHECK
+    #MNU_STARTUP_INVISIBLE
     #MNU_ABOUT
   EndEnumeration
 
@@ -528,7 +532,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   ; Refresh toolbar button captions for the active uiLang.
   ; </summary>
   Procedure Ide_Ui_ApplyToolbarLabels()
-    If IsGadget(#GAD_TOOL_OPEN)
+      If IsGadget(#GAD_TOOL_OPEN)
       SetGadgetText(#GAD_TOOL_OPEN, Ide_I18n_Pick("Open", "tool.open"))
       SetGadgetText(#GAD_TOOL_SAVE, Ide_I18n_Pick("Save", "tool.save"))
       SetGadgetText(#GAD_TOOL_RUN, Ide_I18n_Pick("Run", "tool.run"))
@@ -536,6 +540,10 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       SetGadgetText(#GAD_TOOL_SYNC, Ide_I18n_Pick("Sync", "tool.sync"))
       If IsGadget(#GAD_TOOL_RUN_ENTRY)
         SetGadgetText(#GAD_TOOL_RUN_ENTRY, Ide_I18n_Pick("Run entry", "tool.run_entry"))
+      EndIf
+      If IsGadget(#GAD_TOOL_RUNCFG)
+        SetGadgetText(#GAD_TOOL_RUNCFG, Ide_I18n_Pick("Config", "tool.runcfg"))
+        GadgetToolTip(#GAD_TOOL_RUNCFG, Ide_I18n_Pick("Run Configuration (workdir / script args)", "tool.runcfg_tip"))
       EndIf
     EndIf
     If IsGadget(#GAD_REPL_RUN)
@@ -617,6 +625,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     SetMenuItemText(#MENU_MAIN, #MNU_ZOOMOUT, Ide_I18n_Pick("Zoom Out" + Chr(9) + "Ctrl+-", "mnu.zoom_out"))
     SetMenuItemText(#MENU_MAIN, #MNU_ZOOMRESET, Ide_I18n_Pick("Reset Zoom" + Chr(9) + "Ctrl+0", "mnu.zoom_reset"))
     Ide_Ui_RefreshThemeMenuLabel()
+    SetMenuItemText(#MENU_MAIN, #MNU_STARTUP_INVISIBLE, Ide_I18n_Pick("Hide window until UI ready", "mnu.startup_invisible"))
+    SetMenuItemState(#MENU_MAIN, #MNU_STARTUP_INVISIBLE, Ide_StartupInvisible)
     SetMenuItemText(#MENU_MAIN, #MNU_FIND_PANEL, Ide_I18n_Pick("Find Bar", "mnu.find_panel"))
     SetMenuItemText(#MENU_MAIN, #MNU_PROJECT_VYRN_ONLY, Ide_I18n_Pick("Project: .vyrn only", "mnu.project_vyrn_only"))
     SetMenuItemText(#MENU_MAIN, #MNU_PROJECT_GIT_CHANGED, Ide_I18n_Pick("Project: changed scripts only", "mnu.project_git_changed"))
@@ -794,6 +804,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     MenuItem(#MNU_ZOOMRESET, "Reset Zoom" + Chr(9) + "Ctrl+0")
     MenuBar()
     MenuItem(#MNU_THEME, "Dark Theme")
+    MenuItem(#MNU_STARTUP_INVISIBLE, "Hide window until UI ready")
     MenuBar()
     MenuItem(#MNU_PROJECT_PANEL, "Project Panel")
     MenuItem(#MNU_PROJECT_VYRN_ONLY, "Project: .vyrn only")
@@ -1050,6 +1061,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     If IsMenu(#POP_TAB)
       SetMenuItemText(#POP_TAB, #POP_TAB_CLOSE, Ide_I18n_Pick("Close tab", "pop.tab_close"))
       SetMenuItemText(#POP_TAB, #POP_TAB_CLOSE_OTHERS, Ide_I18n_Pick("Close other tabs", "pop.tab_close_others"))
+      SetMenuItemText(#POP_TAB, #POP_TAB_CLOSE_RIGHT, Ide_I18n_Pick("Close tabs to the right", "pop.tab_close_right"))
       SetMenuItemText(#POP_TAB, #POP_TAB_COPY_PATH, Ide_I18n_Pick("Copy file path", "pop.edit_copy_path"))
       SetMenuItemText(#POP_TAB, #POP_TAB_REVEAL, Ide_I18n_Pick("Reveal in Explorer", "pop.edit_reveal"))
     EndIf
@@ -1096,7 +1108,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Ide_Ui_CreateTabPopup
+  ; Build the tab-strip context menu (close / close others / close-right / path).
+  ; Shown via poll + TCM_HITTEST; PanelGadget has no RightClick event.
   ; </summary>
   Procedure Ide_Ui_CreateTabPopup()
     If CreatePopupMenu(#POP_TAB) = 0
@@ -1104,6 +1117,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     EndIf
     MenuItem(#POP_TAB_CLOSE, "Close tab")
     MenuItem(#POP_TAB_CLOSE_OTHERS, "Close other tabs")
+    MenuItem(#POP_TAB_CLOSE_RIGHT, "Close tabs to the right")
     MenuBar()
     MenuItem(#POP_TAB_COPY_PATH, "Copy file path")
     MenuItem(#POP_TAB_REVEAL, "Reveal in Explorer")
@@ -1280,6 +1294,28 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       EndIf
     CompilerEndIf
     ProcedureReturn MouseButton(#PB_MouseButton_Right)
+  EndProcedure
+
+  ; <summary>
+  ; Middle mouse down (Windows async; used for middle-click close on the tab strip).
+  ; </summary>
+  ; <returns>integer</returns>
+  Procedure.i Ide_Ui_MmbDown()
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      Protected u32.i, fn.i
+      u32 = OpenLibrary(#PB_Any, "user32.dll")
+      If u32
+        fn = GetFunction(u32, "GetAsyncKeyState")
+        If fn
+          If (CallFunctionFast(fn, $04) & $8000)
+            CloseLibrary(u32)
+            ProcedureReturn #True
+          EndIf
+        EndIf
+        CloseLibrary(u32)
+      EndIf
+    CompilerEndIf
+    ProcedureReturn MouseButton(#PB_MouseButton_Middle)
   EndProcedure
 
   ; <summary>
@@ -2495,6 +2531,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       If IsGadget(#GAD_TOOL_STOP) : ResizeGadget(#GAD_TOOL_STOP, 242, 6, 70, 24) : EndIf
       If IsGadget(#GAD_TOOL_RUN_ENTRY) : ResizeGadget(#GAD_TOOL_RUN_ENTRY, 320, 6, 82, 24) : EndIf
       If IsGadget(#GAD_TOOL_SYNC) : ResizeGadget(#GAD_TOOL_SYNC, 408, 6, 70, 24) : EndIf
+      If IsGadget(#GAD_TOOL_RUNCFG) : ResizeGadget(#GAD_TOOL_RUNCFG, 486, 6, 70, 24) : EndIf
     EndIf
 
     If IsGadget(#GAD_FIND_STR) And Ide_Project_WidthDragging() = 0 And Ide_SplitDragging = 0
@@ -3069,7 +3106,10 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     ButtonGadget(#GAD_TOOL_STOP, 242, 6, 70, 24, "Stop")
     ButtonGadget(#GAD_TOOL_RUN_ENTRY, 320, 6, 82, 24, "Run entry")
     ButtonGadget(#GAD_TOOL_SYNC, 408, 6, 70, 24, "Sync")
+    ButtonGadget(#GAD_TOOL_RUNCFG, 486, 6, 70, 24, "Config")
     DisableGadget(#GAD_TOOL_STOP, #True)
+    GadgetToolTip(#GAD_TOOL_RUNCFG, "Run Configuration (workdir / script args)")
+    GadgetToolTip(#GAD_TOOL_RUN, "Run current script (F5)")
     Ide_Ui_CreateOutputPopup()
     Ide_Ui_CreateGitPopup()
     Ide_Ui_CreateErrorsPopup()

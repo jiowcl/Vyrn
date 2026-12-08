@@ -123,16 +123,30 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
+  ; Return focus to the active Scintilla after status/output updates (do not steal caret).
+  ; </summary>
+  Procedure Ide_Runner_RefocusEditor()
+    Protected g.i = Ide_Editor_CurrentGadget()
+    If g
+      SetActiveGadget(g)
+    EndIf
+  EndProcedure
+
+  ; <summary>
   ; #False when a background job, run thread, or pending git refresh would overlap F5.
+  ; Updates status/output only; restores editor focus so typing is not interrupted.
   ; </summary>
   ; <returns>integer</returns>
   Procedure.i Ide_Runner_GuardRun()
     If Ide_JobBusy Or Ide_Git_IsPending()
       Ide_Ui_OutputAppend("[warn] " + Ide_I18n_Pick("cannot run: background job in progress (compile, check, git, or ship)", "out.run_block_job"))
-      Ide_Ui_SetStatus(Ide_I18n_Pick("Ready | wait for the current job to finish", "status.run_block_job"))
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Busy | wait for compile / check / git / ship", "status.run_block_job"))
+      Ide_Runner_RefocusEditor()
       ProcedureReturn #False
     EndIf
     If Ide_RunBusy
+      Ide_Ui_SetStatus(Ide_I18n_Pick("Busy | script still running (Shift+F5 to stop)", "status.run_block_busy"))
+      Ide_Runner_RefocusEditor()
       ProcedureReturn #False
     EndIf
     ProcedureReturn #True
@@ -229,6 +243,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
 
   ; <summary>
   ; Disable menus while a background CLI/ship job is running (separate from script Run).
+  ; Also refreshes the Run toolbar tooltip so a disabled Run button explains why.
   ; </summary>
   Procedure Ide_Runner_RefreshUiLocks()
     Protected block.i = Bool(Ide_JobBusy)
@@ -243,10 +258,20 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
         DisableMenuItem(#MENU_MAIN, #MNU_COMPILE_VYRNC, #True)
         DisableMenuItem(#MENU_MAIN, #MNU_RUN_VYRNC, #True)
       EndIf
+      If IsGadget(#GAD_TOOL_RUN)
+        GadgetToolTip(#GAD_TOOL_RUN, Ide_I18n_Pick("Run disabled: background job in progress", "tool.run_tip_job"))
+      EndIf
     ElseIf Ide_RunBusy = #False
       DisableGadget(#GAD_TOOL_RUN, #False)
       DisableMenuItem(#MENU_MAIN, #MNU_COMPILE_VYRNC, #False)
       DisableMenuItem(#MENU_MAIN, #MNU_RUN_VYRNC, #False)
+      If IsGadget(#GAD_TOOL_RUN)
+        GadgetToolTip(#GAD_TOOL_RUN, Ide_I18n_Pick("Run current script (F5)", "tool.run_tip"))
+      EndIf
+    Else
+      If IsGadget(#GAD_TOOL_RUN)
+        GadgetToolTip(#GAD_TOOL_RUN, Ide_I18n_Pick("Run disabled: script still running", "tool.run_tip_busy"))
+      EndIf
     EndIf
   EndProcedure
   

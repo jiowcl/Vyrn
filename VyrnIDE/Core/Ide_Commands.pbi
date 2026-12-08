@@ -315,6 +315,15 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
         Ide_RunConfig_ShowDialog()
       Case #MNU_RUN_ENTRY
         Ide_Project_RunEntry()
+      Case #MNU_STARTUP_INVISIBLE
+        Ide_StartupInvisible = Bool(Ide_StartupInvisible = 0)
+        SetMenuItemState(#MENU_MAIN, #MNU_STARTUP_INVISIBLE, Ide_StartupInvisible)
+        Ide_Editor_SavePrefs()
+        If Ide_StartupInvisible
+          Ide_Ui_SetStatus(Ide_I18n_Pick("Startup: hide window until UI ready", "status.startup_invisible_on"))
+        Else
+          Ide_Ui_SetStatus(Ide_I18n_Pick("Startup: show window immediately", "status.startup_invisible_off"))
+        EndIf
       Case #POP_OUT_COPY_ALL, #POP_OUT_COPY_ERR, #POP_OUT_REVEAL_SCRIPT, #POP_OUT_OPEN_TEMP
         Ide_Ui_HandleOutputPopup(menuId)
       Case #POP_ERR_COPY_LOC, #POP_ERR_COPY_CODE, #POP_ERR_SET_FILTER, #POP_ERR_CLEAR_FILTER
@@ -355,7 +364,7 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
         Ide_Project_HandlePopup(menuId)
       Case #POP_EDIT_CUT, #POP_EDIT_COPY, #POP_EDIT_PASTE, #POP_EDIT_SELECT_ALL, #POP_EDIT_RUN, #POP_EDIT_CHECK, #POP_EDIT_TOGGLE_COMMENT, #POP_EDIT_COPY_PATH, #POP_EDIT_REVEAL
         Ide_Editor_HandlePopup(menuId)
-      Case #POP_TAB_CLOSE, #POP_TAB_CLOSE_OTHERS, #POP_TAB_COPY_PATH, #POP_TAB_REVEAL
+      Case #POP_TAB_CLOSE, #POP_TAB_CLOSE_OTHERS, #POP_TAB_CLOSE_RIGHT, #POP_TAB_COPY_PATH, #POP_TAB_REVEAL
         Ide_Editor_HandleTabPopup(menuId)
       Case #POP_OUT_GOTO, #POP_OUT_COPY_NAME
         Ide_Nav_OutlineHandlePopup(menuId)

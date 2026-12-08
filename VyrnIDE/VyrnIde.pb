@@ -206,6 +206,8 @@ Repeat
           Ide_Runner_SyncRuntime()
         Case #GAD_TOOL_RUN_ENTRY
           Ide_Project_RunEntry()
+        Case #GAD_TOOL_RUNCFG
+          Ide_RunConfig_ShowDialog()
         Case #GAD_PROJECT
           If EventType() = #PB_EventType_LeftDoubleClick
             Ide_Project_OnListActivate()
