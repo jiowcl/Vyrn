@@ -163,13 +163,12 @@ CompilerIf Defined(Ide_NavPanels, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; IDE: Nav OutlineToggle.
+  ; Show or hide Symbol Outline; single-paint relayout when the shell is visible.
   ; </summary>
   Procedure Ide_Nav_OutlineToggle()
     Ide_OutlineVisible = Bool(Ide_OutlineVisible = 0)
     SetMenuItemState(#MENU_MAIN, #MNU_OUTLINE_PANEL, Ide_OutlineVisible)
-    Ide_Ui_Layout()
-    Ide_Editor_ResizeEditors()
+    Ide_Ui_RelayoutShell()
     If Ide_OutlineVisible
       Ide_Nav_OutlineRefresh()
     EndIf
@@ -410,8 +409,7 @@ CompilerIf Defined(Ide_NavPanels, #PB_Constant) = #False
       If Ide_ErrorsVisible = #False
         Ide_ErrorsVisible = #True
         SetMenuItemState(#MENU_MAIN, #MNU_ERRORS_PANEL, #True)
-        Ide_Ui_Layout()
-        Ide_Editor_ResizeEditors()
+        Ide_Ui_RelayoutShell()
         Ide_Editor_SavePrefs()
       EndIf
       Ide_Nav_ErrorsRefreshGadget()
@@ -420,13 +418,12 @@ CompilerIf Defined(Ide_NavPanels, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; IDE: Nav ErrorsToggle.
+  ; Show or hide the Error List dock; single-paint relayout when the shell is visible.
   ; </summary>
   Procedure Ide_Nav_ErrorsToggle()
     Ide_ErrorsVisible = Bool(Ide_ErrorsVisible = 0)
     SetMenuItemState(#MENU_MAIN, #MNU_ERRORS_PANEL, Ide_ErrorsVisible)
-    Ide_Ui_Layout()
-    Ide_Editor_ResizeEditors()
+    Ide_Ui_RelayoutShell()
     If Ide_ErrorsVisible
       Ide_Nav_ErrorsRefreshGadget()
     EndIf

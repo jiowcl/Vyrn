@@ -576,7 +576,7 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Editor subsystem init: load prefs and apply window chrome.
+  ; Editor subsystem init: prefs chrome, project list; defer Git refresh until after first paint.
   ; </summary>
   Procedure Ide_Editor_Create()
     Ide_Highlight_InitMaps()
@@ -614,11 +614,9 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_GIT_CHANGED, Ide_ProjectGitChangedOnly)
     SetMenuItemState(#MENU_MAIN, #MNU_GIT_CHANGES_PANEL, Ide_GitPanelVisible)
     SetMenuItemState(#MENU_MAIN, #MNU_GIT_PANEL_SCRIPTS, Ide_GitPanelScriptsOnly)
-    If Ide_GitPanelVisible
-      Ide_GitPanel_Refresh()
-    EndIf
-    If Ide_ProjectRoot <> ""
-      Ide_Git_OnWorkspaceChanged()
+    ; Defer git status / panel fill until Ide_Ui_PollDeferredStartup (after EndStartupPaint).
+    If Ide_ProjectRoot <> "" Or Ide_GitPanelVisible
+      Ide_DeferWorkspaceGit = #True
     EndIf
   EndProcedure
 
@@ -712,17 +710,21 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Re-apply theme/chrome to UI and every open Scintilla, then save prefs.
+  ; Re-apply theme/chrome to UI and every open Scintilla (single paint when shown).
   ; </summary>
   Procedure Ide_Editor_ApplyThemeAll()
     Protected i.i
-    
+    Protected freeze.i = Ide_ShellShown
+    If freeze
+      Ide_Ui_SetMainRedraw(#False)
+    EndIf
     Ide_Ui_ApplyChrome()
-    
     For i = 0 To Ide_TabCount - 1
       Ide_Editor_ApplyGadgetChrome(Ide_Tabs(i)\gadget)
     Next
-    
+    If freeze
+      Ide_Ui_SetMainRedraw(#True)
+    EndIf
     Ide_Editor_SavePrefs()
   EndProcedure
 

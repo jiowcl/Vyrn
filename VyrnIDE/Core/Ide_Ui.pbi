@@ -49,6 +49,8 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Ui_InvalidateEditorAndDock()
   Declare Ide_Ui_RedrawClientBand(y0.i, y1.i, allChildren.i = #True)
   Declare Ide_Ui_SetMainRedraw(enable.i)
+  Declare Ide_Ui_RelayoutShell()
+  Declare Ide_Ui_PollDeferredStartup()
   Declare Ide_Ui_CaptureClientSize()
   Declare Ide_Ui_OnSizeWindow()
   Declare Ide_Ui_Layout()
@@ -79,6 +81,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   Declare Ide_Ui_ActivateMainWindow()
   Declare.i Ide_Ui_RmbDown()
   Declare.i Ide_Ui_MmbDown()
+  Declare Ide_Git_OnWorkspaceChanged()
 
   Global Ide_StatusBase.s = ""
   Global Ide_StatusShipDir.s = ""
@@ -209,6 +212,10 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
 
   Global Ide_SyncPromptDone.i = #False
   Global Ide_StartupInvisible.i = #True
+  ; #True after EndStartupPaint; panel toggles freeze redraw only when the shell is visible.
+  Global Ide_ShellShown.i = #False
+  ; #True = run Ide_Git_OnWorkspaceChanged once after first paint (avoids startup jitter).
+  Global Ide_DeferWorkspaceGit.i = #False
   Global Ide_TabPopupIdx.i = -1
 
   ; SetMenuTitleText(#MENU_MAIN, index, ...)  -  order matches MenuTitle() in Ide_Ui_CreateMenus.
@@ -1196,6 +1203,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
 
   ; <summary>
   ; #PB_Event_SizeWindow: relayout while the frame is being resized (live drag).
+  ; Freezes paint for one coherent frame when the shell is already visible.
   ; </summary>
   Procedure Ide_Ui_OnSizeWindow()
     Protected ww.i, wh.i
@@ -1209,14 +1217,12 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
       EndIf
       Ide_Project_SideListsSetRedraw(#True)
     EndIf
-    Ide_Ui_SetMainRedraw(#True)
     ww = WindowWidth(#WIN_IDE)
     wh = Ide_Ui_ClientHeight()
     If ww <> Ide_LastLayoutW Or wh <> Ide_LastLayoutH
       Ide_LastLayoutW = ww
       Ide_LastLayoutH = wh
-      Ide_Ui_Layout()
-      Ide_Editor_ResizeEditors()
+      Ide_Ui_RelayoutShell()
     EndIf
   EndProcedure
 
@@ -1809,9 +1815,9 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Suppress or resume painting on the main IDE frame (split drag).
+  ; Suppress or resume painting on the main IDE frame (split drag / panel toggle).
   ; </summary>
-  ; <param name="enable">integer</param>
+  ; <param name="enable">#True to resume paint; #False to freeze.</param>
   Procedure Ide_Ui_SetMainRedraw(enable.i)
     CompilerIf #PB_Compiler_OS = #PB_OS_Windows
       Protected hwnd.i
@@ -1827,7 +1833,37 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Resume painting after startup layout (pairs with CreateWindow freeze).
+  ; Layout + editor resize as one paint (freeze while the shell is already shown).
+  ; Use for View panel toggles / theme so gadgets do not pop in one-by-one.
+  ; </summary>
+  Procedure Ide_Ui_RelayoutShell()
+    Protected freeze.i = Ide_ShellShown
+    If freeze
+      Ide_Ui_SetMainRedraw(#False)
+    EndIf
+    Ide_Ui_Layout()
+    Ide_Editor_ResizeEditors()
+    If freeze
+      Ide_Ui_SetMainRedraw(#True)
+    EndIf
+  EndProcedure
+
+  ; <summary>
+  ; After first show: run deferred Git workspace refresh (scheme B from startup fluency).
+  ; Keeps cold-start paint free of project/git list churn.
+  ; </summary>
+  Procedure Ide_Ui_PollDeferredStartup()
+    If Ide_ShellShown = #False
+      ProcedureReturn
+    EndIf
+    If Ide_DeferWorkspaceGit
+      Ide_DeferWorkspaceGit = #False
+      Ide_Git_OnWorkspaceChanged()
+    EndIf
+  EndProcedure
+
+  ; <summary>
+  ; Bring the main window to the foreground (Windows).
   ; </summary>
   Procedure Ide_Ui_ActivateMainWindow()
     CompilerIf #PB_Compiler_OS = #PB_OS_Windows
@@ -1856,6 +1892,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
 
   ; <summary>
   ; Single show + foreground after startup (window opened #PB_Window_Invisible).
+  ; Marks Ide_ShellShown so later RelayoutShell freezes paint for panel toggles.
   ; </summary>
   Procedure Ide_Ui_EndStartupPaint()
     Ide_Ui_SetMainRedraw(#True)
@@ -1865,6 +1902,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     If Ide_StartupInvisible
       HideWindow(#WIN_IDE, #False)
     EndIf
+    Ide_ShellShown = #True
     Ide_Ui_ActivateMainWindow()
   EndProcedure
 
@@ -2638,7 +2676,7 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Relayout While the user resizes the main window (live tracking).
+  ; Relayout while the user resizes the main window (live tracking poll).
   ; </summary>
   Procedure Ide_Ui_PollWindowSize()
     Protected ww.i, wh.i
@@ -2655,11 +2693,9 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
         EndIf
         Ide_Project_SideListsSetRedraw(#True)
       EndIf
-      Ide_Ui_SetMainRedraw(#True)
-      Ide_Ui_Layout()
-      Ide_Editor_ResizeEditors()
       Ide_LastLayoutW = ww
       Ide_LastLayoutH = wh
+      Ide_Ui_RelayoutShell()
     EndIf
   EndProcedure
 
@@ -3491,15 +3527,13 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Show the find bar and focus find or replace field.
+  ; Show/hide the find bar (pinned) and focus the find field when opening.
   ; </summary>
-  ; <param name="showReplace">#True to focus replace; #False to focus find.</param>
   Procedure Ide_Ui_ToggleFindBar()
     Ide_FindVisible = Bool(Ide_FindVisible = 0)
     Ide_FindBarPinned = Ide_FindVisible
     SetMenuItemState(#MENU_MAIN, #MNU_FIND_PANEL, Ide_FindVisible)
-    Ide_Ui_Layout()
-    Ide_Editor_ResizeEditors()
+    Ide_Ui_RelayoutShell()
     Ide_Editor_SavePrefs()
     If Ide_FindVisible
       SetActiveGadget(#GAD_FIND_STR)
@@ -3540,15 +3574,14 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; IDE: Ui ShowFind.
+  ; Ensure the find bar is visible and focus find or replace.
   ; </summary>
-  ; <param name="showReplacei">see signature</param>
+  ; <param name="showReplace">#True to focus the replace field.</param>
   Procedure Ide_Ui_ShowFind(showReplace.i = #False)
     Ide_FindVisible = #True
     Ide_FindBarPinned = #True
     SetMenuItemState(#MENU_MAIN, #MNU_FIND_PANEL, #True)
-    Ide_Ui_Layout()
-    
+    Ide_Ui_RelayoutShell()
     If showReplace And IsGadget(#GAD_REPLACE_STR)
       SetActiveGadget(#GAD_REPLACE_STR)
     ElseIf IsGadget(#GAD_FIND_STR)

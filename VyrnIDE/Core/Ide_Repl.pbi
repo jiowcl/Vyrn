@@ -10,7 +10,7 @@ CompilerIf Defined(Ide_Repl, #PB_Constant) = #False
   #Ide_Repl = #True
 
   ; <summary>
-  ; Show/hide the REPL gadgets and relayout the bottom pane.
+  ; Show/hide the REPL gadgets and relayout the bottom pane (single paint).
   ; </summary>
   Procedure Ide_Repl_TogglePanel()
     Ide_ReplVisible = Bool(Ide_ReplVisible = 0) ; global in Ide_Ui.pbi
@@ -19,7 +19,7 @@ CompilerIf Defined(Ide_Repl, #PB_Constant) = #False
       HideGadget(#GAD_REPL_RUN, Bool(Ide_ReplVisible = 0))
     EndIf
     SetMenuItemState(#MENU_MAIN, #MNU_REPL_PANEL, Ide_ReplVisible)
-    Ide_Ui_Layout()
+    Ide_Ui_RelayoutShell()
     Ide_Editor_SavePrefs()
   EndProcedure
 

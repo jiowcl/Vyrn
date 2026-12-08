@@ -469,8 +469,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     Ide_Project_Refresh()
     HideGadget(#GAD_PROJECT, #False)
     SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_PANEL, #True)
-    Ide_Ui_Layout()
-    Ide_Editor_ResizeEditors()
+    Ide_Ui_RelayoutShell()
     Ide_Editor_SavePrefs()
     Ide_Project_MruPush(Ide_ProjectRoot)
     Ide_Git_OnWorkspaceChanged()
@@ -479,6 +478,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
 
   ; <summary>
   ; Show or hide the project panel (opens folder dialog when no root is set).
+  ; Relayout uses a single paint when the shell is already visible.
   ; </summary>
   Procedure Ide_Project_TogglePanel()
     If Ide_ProjectRoot = ""
@@ -488,8 +488,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     Ide_ProjectVisible = Bool(Ide_ProjectVisible = 0)
     HideGadget(#GAD_PROJECT, Bool(Ide_ProjectVisible = 0))
     SetMenuItemState(#MENU_MAIN, #MNU_PROJECT_PANEL, Ide_ProjectVisible)
-    Ide_Ui_Layout()
-    Ide_Editor_ResizeEditors()
+    Ide_Ui_RelayoutShell()
     Ide_Editor_SavePrefs()
   EndProcedure
 
@@ -562,8 +561,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
     Ide_Project_ApplyEntryForRoot(picked)
     loadedCfg = Ide_RunConfig_LoadProject(picked)
     Ide_Git_OnWorkspaceChanged()
-    Ide_Ui_Layout()
-    Ide_Editor_ResizeEditors()
+    Ide_Ui_RelayoutShell()
     Ide_Editor_SavePrefs()
     If loadedCfg
       Ide_Ui_SetStatus(Ide_I18n_Pick("Project ", "project.set") + picked + Ide_I18n_Pick(" | Run config loaded", "project.runcfg_loaded"))

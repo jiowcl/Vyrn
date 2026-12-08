@@ -70,7 +70,6 @@ If Ide_Ui_CreateWindow() = 0
 EndIf
 
 Ide_Editor_Create()
-Ide_Ui_Layout()
 Ide_Ui_CaptureClientSize()
 Ide_Runner_Init()
 
@@ -85,6 +84,7 @@ Else
 EndIf
 Ide_Ui_MaybeOutputLegend()
 Ide_Ui_RefreshRuntimeStatus()
+; One layout pass before first show (Create may already have laid out a pinned find bar).
 Ide_Ui_Layout()
 Ide_Ui_OutputClipClient()
 Ide_Editor_UpdateCaretStatus()
@@ -133,6 +133,7 @@ Repeat
   EndIf
   Ide_AutoSave_Poll()
   Ide_Ui_PollWindowSize()
+  Ide_Ui_PollDeferredStartup()
   Ide_Editor_PollTabStripMenu()
 
   If Ide_SplitDragging

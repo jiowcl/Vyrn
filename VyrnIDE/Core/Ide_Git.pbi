@@ -854,13 +854,12 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Ide_Git_TogglePanel
+  ; Show or hide the Git changes dock; single-paint relayout when the shell is visible.
   ; </summary>
   Procedure Ide_Git_TogglePanel()
     Ide_GitPanelVisible = Bool(Ide_GitPanelVisible = 0)
     SetMenuItemState(#MENU_MAIN, #MNU_GIT_CHANGES_PANEL, Ide_GitPanelVisible)
-    Ide_Ui_Layout()
-    Ide_Editor_ResizeEditors()
+    Ide_Ui_RelayoutShell()
     Ide_Editor_SavePrefs()
     If Ide_GitPanelVisible
       Ide_GitPanel_Refresh()
