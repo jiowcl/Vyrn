@@ -1,0 +1,200 @@
+-- vyrn: 12
+-- Dotenv / JSON config helpers for small CLIs (lib 1.21.0).
+-- Not part of the product stdlib. Load with require("config").
+
+let net = require("net.util")
+
+@doc("Strip leading and trailing ASCII whitespace")
+def trim(s: string) -> string
+  if type(s) ~= "string" then
+    return ""
+  end
+  return string.trim(s)
+end
+
+@doc("Read a UTF-8 text file up to opts.max bytes (default 1 MiB)")
+def read_text(path: string, opts)
+  if type(path) ~= "string" or path == "" then
+    return nil, "config.read_text: path required"
+  end
+  if not path.isfile(path) then
+    return nil, "config: file not found: " .. path
+  end
+  let max = 1048576
+  if type(opts) == "table" and type(opts.max) == "number" and opts.max > 0 then
+    max = opts.max
+    if max > 1073741824 then
+      max = 1073741824
+    end
+  end
+  let sz = path.size(path)
+  if type(sz) == "number" and sz > max then
+    return nil, "config: file too large"
+  end
+  let f, ferr = io.open(path, "r")
+  if not f then
+    return nil, ferr or "config: cannot open file"
+  end
+  let body = f:read("*a")
+  f:close()
+  if body == nil then
+    return nil, "config: cannot read file"
+  end
+  return body
+end
+
+@doc("Unquote a dotenv value (basic quotes and backslash escapes)")
+def unquote_value(v: string) -> string
+  if type(v) ~= "string" or #v < 2 then
+    return v
+  end
+  let q = string.sub(v, 1, 1)
+  if q ~= '"' and q ~= "'" then
+    return v
+  end
+  if string.sub(v, #v, #v) ~= q then
+    return v
+  end
+  let inner = string.sub(v, 2, #v - 1)
+  inner = string.gsub(inner, "\\n", "\n")
+  inner = string.gsub(inner, "\\r", "\r")
+  inner = string.gsub(inner, "\\t", "\t")
+  inner = string.gsub(inner, '\\"', '"')
+  inner = string.gsub(inner, "\\'", "'")
+  inner = string.gsub(inner, "\\\\", "\\")
+  return inner
+end
+
+@doc("Parse dotenv / .env text into a string-keyed table (no os.setenv)")
+def parse_dotenv(text: string)
+  if type(text) ~= "string" then
+    return nil, "config.parse_dotenv: text string expected"
+  end
+  let norm = string.gsub(text, "\r\n", "\n")
+  norm = string.gsub(norm, "\r", "\n")
+  let out = {}
+  let i = 1
+  let len = #norm
+  while i <= len do
+    let j = string.find(norm, "\n", i, true)
+    let raw
+    if j then
+      raw = string.sub(norm, i, j - 1)
+      i = j + 1
+    else
+      raw = string.sub(norm, i, len)
+      i = len + 1
+    end
+    let s = trim(raw)
+    if s ~= "" and string.sub(s, 1, 1) ~= "#" then
+      if string.sub(s, 1, 7) == "export " then
+        s = trim(string.sub(s, 8))
+      end
+      let eq = string.find(s, "=", 1, true)
+      if eq then
+        let key = trim(string.sub(s, 1, eq - 1))
+        let val = trim(string.sub(s, eq + 1))
+        if #key > 0 then
+          val = unquote_value(val)
+          out[key] = val
+        end
+      end
+    end
+  end
+  return out
+end
+
+@doc("Load a dotenv file; opts.apply=true calls os.setenv for each entry")
+def load_dotenv(path: string, opts)
+  let text, err = read_text(path, opts)
+  if not text then
+    return nil, err
+  end
+  let tbl, perr = parse_dotenv(text)
+  if not tbl then
+    return nil, perr
+  end
+  if type(opts) == "table" and opts.apply then
+    for k, v in pairs(tbl) do
+      os.setenv(k, v)
+    end
+  end
+  return tbl
+end
+
+@doc("Load a JSON object from a file (root must be a table)")
+def load_json(path: string, opts)
+  let text, err = read_text(path, opts)
+  if not text then
+    return nil, err
+  end
+  let data, jerr = json.decode(text)
+  if not data then
+    return nil, jerr
+  end
+  if type(data) ~= "table" then
+    return nil, "config.load_json: root must be an object"
+  end
+  return data
+end
+
+@doc("Read mapped environment variables into a table (only non-empty values)")
+def from_env(map: table)
+  if type(map) ~= "table" then
+    return nil, "config.from_env: map table expected"
+  end
+  let out = {}
+  for k, envname in pairs(map) do
+    if type(envname) == "string" and envname ~= "" then
+      let v = os.getenv(envname)
+      if v ~= nil and v ~= "" then
+        out[k] = v
+      end
+    end
+  end
+  return out
+end
+
+@doc("Shallow merge layers: defaults, dotenv file, env map, cli args (later wins)")
+def resolve(opts: table)
+  if type(opts) ~= "table" then
+    return nil, "config.resolve: options table expected"
+  end
+  let out = {}
+  if type(opts.defaults) == "table" then
+    out = net.merge_opts(out, opts.defaults)
+  end
+  if type(opts.dotenv) == "string" and opts.dotenv ~= "" then
+    let dopts = nil
+    if opts.apply_dotenv then
+      dopts = { apply = true }
+    end
+    let d, derr = load_dotenv(opts.dotenv, dopts)
+    if not d then
+      return nil, derr
+    end
+    out = net.merge_opts(out, d)
+  end
+  if type(opts.env) == "table" then
+    let ev, everr = from_env(opts.env)
+    if not ev then
+      return nil, everr
+    end
+    out = net.merge_opts(out, ev)
+  end
+  if type(opts.cli) == "table" then
+    out = net.merge_opts(out, opts.cli)
+  end
+  return out
+end
+
+let M = {}
+M.trim = trim
+M.read_text = read_text
+M.parse_dotenv = parse_dotenv
+M.load_dotenv = load_dotenv
+M.load_json = load_json
+M.from_env = from_env
+M.resolve = resolve
+M.merge_opts = net.merge_opts
+return M
