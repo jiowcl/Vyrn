@@ -1,0 +1,39 @@
+-- vyrn: 12
+-- 1.8.5: rolling window with lib/ring (O(1) per tick) cross-checked against ta.sma.
+-- Run: vyrn examples/vyrn/ring_rolling.vyrn
+let ring = require("ring")
+let ta = require("ta")
+
+let prices = { 10, 11, 12, 11, 13, 14, 13, 15, 16, 15, 17, 18 }
+let n = 4
+
+let win = ring.new(n)
+let sum = 0
+let means = {}
+for i, p in ipairs(prices) do
+  let left = win:push(p)
+  sum = sum + p - (left or 0)
+  if win:full() then
+    means[i] = sum / n
+  end
+end
+
+let ref = ta.sma(prices, n)
+let same = true
+for i = 1, #prices do
+  if means[i] ~= ref[i] then
+    same = false
+  end
+end
+print("window", n, "last", table.concat(win:to_table(), ","))
+print("mean[12]", means[12], "sma[12]", ref[12], "match", same)
+
+-- latest-N event log: keep the last 3 messages
+let log = ring.new(3)
+for i = 1, 5 do
+  log:push("event " .. i)
+end
+for i, line in log:iter() do
+  print(i, line)
+end
+print("oldest", log:peek(), "newest", log:peek_last())

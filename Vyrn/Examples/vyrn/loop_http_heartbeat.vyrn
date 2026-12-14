@@ -1,0 +1,31 @@
+-- vyrn: 12
+-- 1.8.4: loop timers inside http.serve. A heartbeat timer runs beside the server;
+-- GET /stop, or 30 heartbeats, ends the server via loop.stop().
+-- Run: vyrn examples/vyrn/loop_http_heartbeat.vyrn --allow-listen
+-- then open http://127.0.0.1:8088/ and http://127.0.0.1:8088/stop
+let hits = 0
+let beats = 0
+
+loop.every(1000, function(id)
+  beats = beats + 1
+  print("heartbeat " .. beats .. " (hits=" .. hits .. ")")
+  if beats >= 30 then
+    print("idle limit reached")
+    loop.stop()
+  end
+end)
+
+let r = http.serve({
+  host = "127.0.0.1",
+  port = 8088,
+  duration_ms = 0,
+  handler = function(req)
+    hits = hits + 1
+    if req.path == "/stop" then
+      loop.stop()
+      return "bye"
+    end
+    return "hello #" .. hits .. " after " .. beats .. " heartbeats"
+  end
+})
+print("served=" .. r.served .. " stopped=" .. tostring(r.stopped))

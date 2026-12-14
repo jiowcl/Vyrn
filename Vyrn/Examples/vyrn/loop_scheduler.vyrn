@@ -1,0 +1,42 @@
+-- vyrn: 12
+-- @doc Timers and the single-threaded event loop (1.8.3): a tiny job scheduler.
+-- loop.every drives a heartbeat, loop.after schedules jobs and retries,
+-- and loop.stop ends loop.run. Output order is deterministic: callbacks fire by
+-- due time, then by creation order, regardless of OS timer resolution.
+
+let log = {}
+let say = def(s) log[#log + 1] = s end
+
+-- A job that fails twice and is retried with a growing delay.
+let attempts = 0
+let job = nil
+job = def(id)
+  attempts = attempts + 1
+  if attempts < 3 then
+    say("job attempt " .. attempts .. " failed; retry in " .. (attempts * 15) .. " ms")
+    loop.after(attempts * 15, job)
+  else
+    say("job attempt " .. attempts .. " ok")
+  end
+end
+loop.after(5, job)
+
+-- Heartbeat every 20 ms; stop the loop after five beats.
+let beats = 0
+loop.every(20, def(id)
+  beats = beats + 1
+  say("beat " .. beats)
+  if beats == 5 then
+    loop.cancel(id)
+    loop.stop()
+  end
+end)
+
+-- A cleanup task that is cancelled before it ever runs.
+let cleanup = loop.after(1000, def(id) say("cleanup (never printed)") end)
+
+let fired = loop.run()
+print(table.concat(log, "\n"))
+print("callbacks fired: " .. fired)
+print("cancel cleanup: " .. tostring(loop.cancel(cleanup)))
+print("timers left: " .. loop.pending())
