@@ -1,0 +1,194 @@
+-- vyrn: 12
+-- Fixed-capacity ring buffer (lib 1.23.0; product 1.8.5). Pure Vyrn, no native deps.
+-- Not part of the product stdlib. Load with require("ring").
+--
+-- A ring holds at most `capacity` values. push() on a full ring overwrites the oldest value
+-- and returns it. All operations are O(1) except to_table / iter (O(len)) and clear (O(cap)).
+--
+-- Contract:
+--   - ring.new(capacity): capacity must be an integer >= 1, otherwise error().
+--   - Values may be anything except nil: push(nil) raises an error, so nil results always mean
+--     "nothing there" (empty ring, index out of range, no value evicted).
+--   - Positions are 1-based from the oldest value: get(1) is the oldest, get(len) the newest.
+--   - Methods use the colon form: r:push(v), r:pop(), r:peek(), r:peek_last(), r:get(i),
+--     r:len(), r:cap(), r:full(), r:clear(), r:to_table(), r:iter(). #r is the same as r:len().
+--   - iter() walks oldest to newest: for i, v in r:iter() do ... end (a live view; do not push
+--     or pop while iterating if you need a stable walk).
+--
+-- Rolling-window pattern (see examples/vyrn/ring_rolling.vyrn):
+--   let ev = r:push(x)            -- ev is the value that left the window (nil while filling)
+--   sum = sum + x - (ev or 0)
+
+let methods = {}
+
+@doc("Append v as the newest value. Returns the evicted oldest value when the ring was full, else nil")
+def push(self, v)
+  if v == nil then
+    error("ring.push: nil value not allowed")
+  end
+  let cap = self._cap
+  if self._n < cap then
+    let pos = self._head + self._n
+    if pos > cap then
+      pos = pos - cap
+    end
+    self._buf[pos] = v
+    self._n = self._n + 1
+    return nil
+  end
+  let head = self._head
+  let old = self._buf[head]
+  self._buf[head] = v
+  if head == cap then
+    self._head = 1
+  else
+    self._head = head + 1
+  end
+  return old
+end
+
+@doc("Remove and return the oldest value (nil when empty)")
+def pop(self)
+  if self._n == 0 then
+    return nil
+  end
+  let head = self._head
+  let v = self._buf[head]
+  self._buf[head] = nil
+  if head == self._cap then
+    self._head = 1
+  else
+    self._head = head + 1
+  end
+  self._n = self._n - 1
+  return v
+end
+
+@doc("Oldest value without removing it (nil when empty)")
+def peek(self)
+  if self._n == 0 then
+    return nil
+  end
+  return self._buf[self._head]
+end
+
+@doc("Newest value without removing it (nil when empty)")
+def peek_last(self)
+  if self._n == 0 then
+    return nil
+  end
+  let pos = self._head + self._n - 1
+  if pos > self._cap then
+    pos = pos - self._cap
+  end
+  return self._buf[pos]
+end
+
+@doc("Value at position i (1 = oldest, len = newest); nil when i is not an integer in 1..len")
+def get(self, i)
+  if type(i) ~= "number" or i < 1 or i > self._n or i ~= math.floor(i) then
+    return nil
+  end
+  let pos = self._head + i - 1
+  if pos > self._cap then
+    pos = pos - self._cap
+  end
+  return self._buf[pos]
+end
+
+@doc("Number of values currently held")
+def len(self)
+  return self._n
+end
+
+@doc("Capacity given to ring.new")
+def cap(self)
+  return self._cap
+end
+
+@doc("True when the next push will evict")
+def full(self)
+  return self._n == self._cap
+end
+
+@doc("Drop every value (capacity unchanged)")
+def clear(self)
+  let buf = self._buf
+  let i = 1
+  while i <= self._cap do
+    buf[i] = nil
+    i = i + 1
+  end
+  self._head = 1
+  self._n = 0
+end
+
+@doc("New array with the values oldest first")
+def to_table(self)
+  let out = {}
+  let n = self._n
+  let buf = self._buf
+  let cap = self._cap
+  let pos = self._head
+  let i = 1
+  while i <= n do
+    out[i] = buf[pos]
+    pos = pos + 1
+    if pos > cap then
+      pos = 1
+    end
+    i = i + 1
+  end
+  return out
+end
+
+@doc("Iterator for 'for i, v in r:iter()': oldest to newest, i = 1..len")
+def iter(self)
+  let i = 0
+  return function()
+    i = i + 1
+    if i > self._n then
+      return nil
+    end
+    let pos = self._head + i - 1
+    if pos > self._cap then
+      pos = pos - self._cap
+    end
+    return i, self._buf[pos]
+  end
+end
+
+methods.push = push
+methods.pop = pop
+methods.peek = peek
+methods.peek_last = peek_last
+methods.get = get
+methods.len = len
+methods.cap = cap
+methods.full = full
+methods.clear = clear
+methods.to_table = to_table
+methods.iter = iter
+
+let mt = {}
+mt.__index = methods
+mt.__len = len
+mt.__name = "ring"
+
+@doc("Create an empty ring that holds at most capacity values (integer >= 1)")
+def new(capacity)
+  if type(capacity) ~= "number" or capacity < 1 or capacity ~= math.floor(capacity) then
+    error("ring.new: capacity must be an integer >= 1")
+  end
+  let r = {}
+  r._buf = {}
+  r._cap = capacity
+  r._head = 1
+  r._n = 0
+  setmetatable(r, mt)
+  return r
+end
+
+let M = {}
+M.new = new
+return M

@@ -1,0 +1,132 @@
+-- vyrn: 12
+-- Lightweight structured logging for CLIs (lib 1.21.0).
+-- Not part of the product stdlib. Load with require("log").
+
+def default_sink(msg)
+  print(msg)
+end
+
+@doc("Create a logger: opts.prefix, opts.level (default info), opts.sink (default print)")
+def new(opts)
+  if opts == nil then
+    opts = {}
+  end
+  if type(opts) ~= "table" then
+    return nil, "log.new: options table expected"
+  end
+  let L = {}
+  L.prefix = opts.prefix or ""
+  L.level = opts.level or "info"
+  L.sink = opts.sink or default_sink
+  L.start_ms = timer()
+  L.levels = {
+    debug = 10,
+    info = 20,
+    warn = 30,
+    error = 40
+  }
+  return L
+end
+
+def level_rank(L, name)
+  if type(L) ~= "table" or type(L.levels) ~= "table" then
+    return 20
+  end
+  let r = L.levels[name]
+  if type(r) ~= "number" then
+    return 20
+  end
+  return r
+end
+
+def should_log(L, level)
+  let min = level_rank(L, L.level)
+  let cur = level_rank(L, level)
+  return cur >= min
+end
+
+def emit(L, level, msg)
+  if not should_log(L, level) then
+    return
+  end
+  let p = L.prefix
+  if type(p) == "string" and #p > 0 then
+    p = p .. " "
+  else
+    p = ""
+  end
+  let line = p .. "[" .. level .. "] " .. tostring(msg)
+  let sink = L.sink
+  if type(sink) == "function" then
+    sink(line)
+  end
+end
+
+@doc("Log a plain line at info level")
+def info(L, msg)
+  emit(L, "info", msg)
+end
+
+def debug(L, msg)
+  emit(L, "debug", msg)
+end
+
+def warn(L, msg)
+  emit(L, "warn", msg)
+end
+
+def error(L, msg)
+  emit(L, "error", msg)
+end
+
+@doc("Seconds elapsed since logger creation (timer() based)")
+def elapsed(L) -> number
+  if type(L) ~= "table" or type(L.start_ms) ~= "number" then
+    return 0
+  end
+  return (timer() - L.start_ms) / 1000
+end
+
+@doc("One JSON object per line; merges fields with msg and level")
+def write_json(L, fields)
+  if type(L) ~= "table" then
+    return nil, "log.json: logger expected"
+  end
+  if type(fields) ~= "table" then
+    return nil, "log.json: fields table expected"
+  end
+  let level = fields.level or "info"
+  if not should_log(L, level) then
+    return true
+  end
+  let row = {}
+  for k, v in pairs(fields) do
+    row[k] = v
+  end
+  row.level = level
+  if row.msg ~= nil then
+    row.msg = tostring(row.msg)
+  end
+  row.ts = os.time()
+  row.elapsed = elapsed(L)
+  let p = L.prefix
+  if type(p) == "string" and #p > 0 then
+    row.prefix = p
+  end
+  let line = json.encode(row)
+  let sink = L.sink
+  if type(sink) == "function" then
+    sink(line)
+  end
+  return true
+end
+
+let M = {}
+M.new = new
+M.info = info
+M.debug = debug
+M.warn = warn
+M.error = error
+M.elapsed = elapsed
+M.json = write_json
+return M
