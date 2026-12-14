@@ -161,6 +161,24 @@ let v = Vec2 { x = 1, y = 2 }
 - Validates each field type at **runtime** when the constructor runs.
 - Type mismatch reports `field 'name'` (v1.1+).  
 
+## Import (v1.0, dialect ≥ 9; extensions in 10–11)  
+
+```vyrn
+import greet from "lib.greet"
+import "lib.config"
+import { run, tag } from "lib.mod_exports"
+import { run as greetFn } from "lib.mod_exports"
+import * as M from "lib.mod_exports"
+```
+
+- `import name from "path"` → `let name = require("path")` in scripts (local binding).
+- `import "path"` → side-effect `require("path")`.
+- `import { a, b } from "path"` → field bindings; dialect ≥ 10.
+- `import { a as b } from "path"` → rename on import; dialect ≥ 10.
+- `import * as m from "path"` → namespace import; dialect ≥ 11.
+- Module path uses the same rules as `require()` (dots → subdirectories).
+- REPL binds imported names as **globals** (same as single `import`).  
+
 ## Enum (v1.1, dialect ≥ 10; explicit type dialect ≥ 12)  
 
 ```vyrn
@@ -185,24 +203,6 @@ end
 - Defines a global table mapping member names to `0, 1, 2, …`.
 - Brace or `end`-terminated forms are supported.
 - **Explicit value type (dialect ≥ 12):** `enum Name: number` — documents intent; only **`number`** is accepted today (members remain numeric).  
-
-## Import (v1.0, dialect ≥ 9; extensions in 10–11)  
-
-```vyrn
-import greet from "lib.greet"
-import "lib.config"
-import { run, tag } from "lib.mod_exports"
-import { run as greetFn } from "lib.mod_exports"
-import * as M from "lib.mod_exports"
-```
-
-- `import name from "path"` → `let name = require("path")` in scripts (local binding).
-- `import "path"` → side-effect `require("path")`.
-- `import { a, b } from "path"` → field bindings; dialect ≥ 10.
-- `import { a as b } from "path"` → rename on import; dialect ≥ 10.
-- `import * as m from "path"` → namespace import; dialect ≥ 11.
-- Module path uses the same rules as `require()` (dots → subdirectories).
-- REPL binds imported names as **globals** (same as single `import`).  
 
 ## Attributes (v1.2+, dialect ≥ 11; v1.3 extensions dialect ≥ 12)  
 
@@ -298,7 +298,7 @@ Capability-gated HTTP(S) client. See [Builtins.md](Builtins.md#http). Network is
 
 ## Json (1.6.123)  
 
-`json.encode` / `json.decode` / `json.null` on both runtimes (no capability flag). Encode raises on circular values, unsupported types, and NaN/Inf; decode returns `nil, err`. Integers and floats round-trip via JSON number spelling (`1` vs `1.0`).   
+`json.encode` / `json.decode` / `json.null` on both runtimes (no capability flag). Encode raises on circular values, unsupported types, and NaN/Inf; decode returns `nil, err`. Integers and floats round-trip via JSON number spelling (`1` vs `1.0`).  
 
 ## Metatables and metamethods (1.6.138–1.6.140)  
 
@@ -315,6 +315,10 @@ Fast paths (no metatable, numbers, strings, ordinary function calls, packed no-m
 ## Process (1.6.144)  
 
 Capability-gated argv spawn. See [Builtins.md](Builtins.md#process). Process creation is disabled unless `--allow-process` / `VYRN_CAP_PROCESS` (bit 2 on the existing capabilities mask; no ABI bump). `process.run(argv [, opts])` takes an argument array (no shell). Official PB VM: Windows `CreateProcessW` only (hidden window). libvyrnrt: `CreateProcessW` on Windows and `fork`+`exec` with `poll` on Linux. A non-Windows PB build raises an unsupported-platform error (not an official runtime).  
+
+## io.read_bytes (1.7.18)  
+
+`io.read_bytes(n [, file])` and `file:read_bytes(n)` are the unambiguous sized reads. `n` is always the count; a bare number is never a handle. Prefer these over `io.read_chunk` when the size is a number. A numeric first argument to `io.read_chunk` is still a handle (disambiguation is deferred to 2.0). libvyrnrt reads raw bytes; the PB VM uses `ReadCharacter` (a NUL character stops the chunk). Vyrn strings cannot hold a NUL.  
 
 ## Added in v0.1.1  
 
