@@ -19,7 +19,7 @@ CompilerIf Defined(Ide_RuntimeHealth, #PB_Constant) = #False
     If FileSize(p) >= 0
       ProcedureReturn p
     EndIf
-    p = dir + "Runtime\Vyrn.dll"
+    p = dir + "Runtime/Vyrn.dll"
     If FileSize(p) >= 0
       ProcedureReturn p
     EndIf
@@ -27,7 +27,7 @@ CompilerIf Defined(Ide_RuntimeHealth, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
-  ; Canonical native\Vyrn.dll under repo root when developing from source.
+  ; Canonical native/Vyrn.dll under repo root when developing from source.
   ; </summary>
   ; <returns>string</returns>
   Procedure.s Ide_RuntimeHealth_NativeDllPath()
@@ -36,7 +36,7 @@ CompilerIf Defined(Ide_RuntimeHealth, #PB_Constant) = #False
     If root = ""
       ProcedureReturn ""
     EndIf
-    p = root + "native\Vyrn.dll"
+    p = root + "native/Vyrn.dll"
     If FileSize(p) >= 0
       ProcedureReturn p
     EndIf
@@ -111,8 +111,9 @@ CompilerIf Defined(Ide_RuntimeHealth, #PB_Constant) = #False
   EndProcedure
 
 CompilerEndIf
-; IDE Options = PureBasic 6.41 (Windows - x64)
-; CursorPosition = 14
+; IDE Options = PureBasic 6.50 (Windows - x64)
+; CursorPosition = 29
+; FirstLine = 67
 ; Folding = --
 ; Optimizer
 ; EnableThread

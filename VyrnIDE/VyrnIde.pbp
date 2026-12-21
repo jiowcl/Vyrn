@@ -8,7 +8,7 @@
   <section name="data">
     <explorer view="C:\ProgramData\PureBasic\Examples\" pattern="0"/>
     <log show="1"/>
-    <lastopen date="2026-12-08 12:55" user="Fred" host="DESKTOP-AMI620D"/>
+    <lastopen date="2026-12-21 19:10" user="Fred" host="DESKTOP-AMI620D"/>
   </section>
   <section name="files">
     <file name="Core\Ide_Ui.pbi">
@@ -17,11 +17,11 @@
     </file>
     <file name="VyrnIde.pb">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="+"/>
-      <fingerprint md5="2e8ca83ba454b631c4aef4152904a7d8"/>
+      <fingerprint md5="ecb02c0b018a3752128c37575dfcbf5d"/>
     </file>
     <file name="Core\Ide_Commands.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="bc6e1c08304e49dfa6178bd29345056c"/>
+      <fingerprint md5="737412ab3d7c4df94dcf78169cded3be"/>
     </file>
     <file name="Core\Ide_Diag.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -37,7 +37,7 @@
     </file>
     <file name="Core\Ide_Runner.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="bfcb2685a596080c92e436898059ba42"/>
+      <fingerprint md5="3393b193be39ca09e5c8185a69f4a06c"/>
     </file>
     <file name="..\Vyrn\Native\include\vyrn.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -57,7 +57,7 @@
     </file>
     <file name="Core\Ide_I18n.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="82878ca820df8188404784a8cb52e06e"/>
+      <fingerprint md5="eefefdddc4ce7162e39ae85996acd99e"/>
     </file>
     <file name="Core\Ide_LintHints.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -81,7 +81,7 @@
     </file>
     <file name="Core\Ide_Samples.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="4354a2777cd9f79f05398b12828ab8f2"/>
+      <fingerprint md5="a724894a6cb65c3046df2adf3af3aaa8"/>
     </file>
     <file name="Core\Ide_Search.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -97,7 +97,7 @@
     </file>
     <file name="Core\Ide_RuntimeHealth.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="df67654d4dc8cb01071b8b78b25eaead"/>
+      <fingerprint md5="30c97bb0b5c5b72925e1b3fb177f1ec0"/>
     </file>
     <file name="Core\Ide_AutoSave.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
@@ -113,7 +113,7 @@
     </file>
     <file name="Core\Ide_DevTools.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>
-      <fingerprint md5="848ccdb5091dd535f1e62cd3619d5e36"/>
+      <fingerprint md5="7554e1210a92e049ad0afeddd6dc30b4"/>
     </file>
     <file name="Core\Ide_FirstRun.pbi">
       <config load="0" scan="1" panel="1" warn="1" lastopen="0" sortindex="999" panelstate="++"/>

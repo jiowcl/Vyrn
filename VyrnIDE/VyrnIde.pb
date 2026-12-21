@@ -19,33 +19,33 @@ CompilerElse
   End
 CompilerEndIf
 
-XIncludeFile "..\Vyrn\Native\include\vyrn.pbi"
-XIncludeFile ".\Core\Ide_I18n.pbi"
-XIncludeFile ".\Core\Ide_Ui.pbi"
-XIncludeFile ".\Core\Ide_Highlight.pbi"
-XIncludeFile ".\Core\Ide_Project.pbi"
-XIncludeFile ".\Core\Ide_RunConfig.pbi"
-XIncludeFile ".\Core\Ide_EditorPrefs.pbi"
-XIncludeFile ".\Core\Ide_Editor.pbi"
-XIncludeFile ".\Core\Ide_EditorAssist.pbi"
-XIncludeFile ".\Core\Ide_Search.pbi"
-XIncludeFile ".\Core\Ide_Diag.pbi"
-XIncludeFile ".\Core\Ide_NavPanels.pbi"
-XIncludeFile ".\Core\Ide_Runner.pbi"
-XIncludeFile ".\Core\Ide_Git.pbi"
-XIncludeFile ".\Core\Ide_Version.pbi"
-XIncludeFile ".\Core\Ide_RuntimeHealth.pbi"
-XIncludeFile ".\Core\Ide_Samples.pbi"
-XIncludeFile ".\Core\Ide_DevTools.pbi"
-XIncludeFile ".\Core\Ide_Extensions.pbi"
-XIncludeFile ".\Core\Ide_Snippets.pbi"
-XIncludeFile ".\Core\Ide_Repl.pbi"
-XIncludeFile ".\Core\Ide_LintHints.pbi"
-XIncludeFile ".\Core\Ide_LiveCheck.pbi"
-XIncludeFile ".\Core\Ide_AutoSave.pbi"
-XIncludeFile ".\Core\Ide_Welcome.pbi"
-XIncludeFile ".\Core\Ide_FirstRun.pbi"
-XIncludeFile ".\Core\Ide_Commands.pbi"
+XIncludeFile "../Vyrn/Native/include/vyrn.pbi"
+XIncludeFile "./Core/Ide_I18n.pbi"
+XIncludeFile "./Core/Ide_Ui.pbi"
+XIncludeFile "./Core/Ide_Highlight.pbi"
+XIncludeFile "./Core/Ide_Project.pbi"
+XIncludeFile "./Core/Ide_RunConfig.pbi"
+XIncludeFile "./Core/Ide_EditorPrefs.pbi"
+XIncludeFile "./Core/Ide_Editor.pbi"
+XIncludeFile "./Core/Ide_EditorAssist.pbi"
+XIncludeFile "./Core/Ide_Search.pbi"
+XIncludeFile "./Core/Ide_Diag.pbi"
+XIncludeFile "./Core/Ide_NavPanels.pbi"
+XIncludeFile "./Core/Ide_Runner.pbi"
+XIncludeFile "./Core/Ide_Git.pbi"
+XIncludeFile "./Core/Ide_Version.pbi"
+XIncludeFile "./Core/Ide_RuntimeHealth.pbi"
+XIncludeFile "./Core/Ide_Samples.pbi"
+XIncludeFile "./Core/Ide_DevTools.pbi"
+XIncludeFile "./Core/Ide_Extensions.pbi"
+XIncludeFile "./Core/Ide_Snippets.pbi"
+XIncludeFile "./Core/Ide_Repl.pbi"
+XIncludeFile "./Core/Ide_LintHints.pbi"
+XIncludeFile "./Core/Ide_LiveCheck.pbi"
+XIncludeFile "./Core/Ide_AutoSave.pbi"
+XIncludeFile "./Core/Ide_Welcome.pbi"
+XIncludeFile "./Core/Ide_FirstRun.pbi"
+XIncludeFile "./Core/Ide_Commands.pbi"
 
 ; <summary>
 ; Global OnError handler (1.6.176): never MessageRequester from a Run/Job worker
@@ -285,6 +285,7 @@ Ide_Runner_Shutdown()
 End
 ; IDE Options = PureBasic 6.50 (Windows - x64)
 ; CursorPosition = 21
+; FirstLine = 2
 ; Folding = -
 ; Optimizer
 ; EnableAsm

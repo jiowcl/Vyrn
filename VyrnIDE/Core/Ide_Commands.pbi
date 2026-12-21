@@ -153,7 +153,7 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
     msg = msg + Ide_I18n_Pick("Product: ", "about.product") + Ide_App_ReadVersion() + Chr(10)
     msg = msg + Ide_I18n_Pick("Runtime: Vyrn ", "about.runtime") + Vyrn_ProductVersion() + " (ABI " + Str(Vyrn_Abi) + ")" + Chr(10)
     msg = msg + Ide_RuntimeHealth_AboutLine() + Chr(10) + Chr(10)
-    msg = msg + Ide_I18n_Pick("Edit .vyrn scripts with tabs, find/replace, REPL, and run them via Vyrn.dll.", "about.blurb")
+    msg = msg + Ide_I18n_Pick("Edit .vyrn scripts with tabs, find/replace, REPL, and run them via Vyrn.dll/Vyrn.so.", "about.blurb")
     msg = msg + Chr(10) + Ide_I18n_Pick("match arms need literals  -  use if/elif on enum members (Insert snippet).", "about.match_hint")
 
     MessageRequester(Ide_I18n_Pick("About Vyrn IDE", "about.title"), msg, #PB_MessageRequester_Info)
@@ -430,8 +430,9 @@ CompilerIf Defined(Ide_Commands, #PB_Constant) = #False
 
 CompilerEndIf
 
-; IDE Options = PureBasic 6.40 (Windows - x64)
-; CursorPosition = 92
+; IDE Options = PureBasic 6.50 (Windows - x64)
+; CursorPosition = 155
+; FirstLine = 114
 ; Folding = --
 ; Optimizer
 ; EnableAsm

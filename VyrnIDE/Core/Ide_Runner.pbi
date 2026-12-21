@@ -349,7 +349,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     
     Ide_Ui_OutputAppend("[error] " + ReplaceString(msg, Chr(10), " | "))
     MessageRequester(Ide_I18n_AppTitle(), msg, #PB_MessageRequester_Error)
-    Ide_Ui_SetStatus(Ide_I18n_Pick("Ready | Vyrn.dll not loaded", "status.ready_dll_missing"))
+    Ide_Ui_SetStatus(Ide_I18n_Pick("Ready | Vyrn.dll/Vyrn.so not loaded", "status.ready_dll_missing"))
   EndProcedure
   
   ; <summary>
@@ -1710,10 +1710,10 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
 
 CompilerEndIf
 
-; IDE Options = PureBasic 6.41 (Windows - x64)
-; CursorPosition = 283
-; FirstLine = 232
-; Folding = --------
+; IDE Options = PureBasic 6.50 (Windows - x64)
+; CursorPosition = 351
+; FirstLine = 318
+; Folding = ---------
 ; Optimizer
 ; EnableAsm
 ; EnableXP

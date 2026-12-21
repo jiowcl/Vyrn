@@ -26,15 +26,15 @@ CompilerIf Defined(Ide_I18n, #PB_Constant) = #False
   Procedure.s Ide_I18n_FindIniPath()
     Protected dir.s = GetPathPart(ProgramFilename())
     Protected cand.s
-    cand = dir + "i18n\zh-Hant.ini"
+    cand = dir + "i18n/zh-Hant.ini"
     If FileSize(cand) >= 0
       ProcedureReturn cand
     EndIf
-    cand = dir + "..\i18n\zh-Hant.ini"
+    cand = dir + "../i18n/zh-Hant.ini"
     If FileSize(cand) >= 0
       ProcedureReturn cand
     EndIf
-    cand = dir + "..\..\ide\i18n\zh-Hant.ini"
+    cand = dir + "../../ide/i18n/zh-Hant.ini"
     If FileSize(cand) >= 0
       ProcedureReturn cand
     EndIf
@@ -181,9 +181,9 @@ CompilerIf Defined(Ide_I18n, #PB_Constant) = #False
 
 CompilerEndIf
 
-; IDE Options = PureBasic 6.41 (Windows - x64)
-; CursorPosition = 173
-; FirstLine = 134
+; IDE Options = PureBasic 6.50 (Windows - x64)
+; CursorPosition = 36
+; FirstLine = 18
 ; Folding = --
 ; Optimizer
 ; EnableThread

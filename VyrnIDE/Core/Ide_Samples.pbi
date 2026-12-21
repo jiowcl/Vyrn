@@ -22,18 +22,18 @@ CompilerIf Defined(Ide_Samples, #PB_Constant) = #False
   Procedure.s Ide_Samples_Root()
     Protected dir.s = GetPathPart(ProgramFilename())
     Protected root.s, cand.s
-    cand = dir + "examples\vyrn"
-    If FileSize(cand + "\hello.vyrn") >= 0
+    cand = dir + "examples/vyrn"
+    If FileSize(cand + "/hello.vyrn") >= 0
       ProcedureReturn cand
     EndIf
-    cand = dir + "..\..\examples\vyrn"
-    If FileSize(cand + "\hello.vyrn") >= 0
+    cand = dir + "../../examples/vyrn"
+    If FileSize(cand + "/hello.vyrn") >= 0
       ProcedureReturn cand
     EndIf
     root = Ide_Runner_FindRepoRoot()
     If root <> ""
-      cand = root + "examples\vyrn"
-      If FileSize(cand + "\hello.vyrn") >= 0
+      cand = root + "examples/vyrn"
+      If FileSize(cand + "/hello.vyrn") >= 0
         ProcedureReturn cand
       EndIf
     EndIf
@@ -129,9 +129,8 @@ CompilerIf Defined(Ide_Samples, #PB_Constant) = #False
   EndProcedure
 
 CompilerEndIf
-; IDE Options = PureBasic 6.41 (Windows - x64)
-; CursorPosition = 118
-; FirstLine = 79
+; IDE Options = PureBasic 6.50 (Windows - x64)
+; CursorPosition = 24
 ; Folding = --
 ; Optimizer
 ; EnableThread

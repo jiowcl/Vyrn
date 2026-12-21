@@ -40,7 +40,7 @@ CompilerIf Defined(Ide_DevTools, #PB_Constant) = #False
   Procedure Ide_Dev_OpenExtFolder()
     Protected folder.s = GetPathPart(ProgramFilename()) + "extensions"
     If FileSize(folder) < 0
-      folder = GetPathPart(ProgramFilename()) + "..\extensions"
+      folder = GetPathPart(ProgramFilename()) + "../extensions"
     EndIf
     If FileSize(folder) < 0
       folder = GetPathPart(ProgramFilename())
@@ -205,9 +205,9 @@ CompilerIf Defined(Ide_DevTools, #PB_Constant) = #False
   EndProcedure
 
 CompilerEndIf
-; IDE Options = PureBasic 6.41 (Windows - x64)
-; CursorPosition = 180
-; FirstLine = 151
+; IDE Options = PureBasic 6.50 (Windows - x64)
+; CursorPosition = 42
+; FirstLine = 11
 ; Folding = --
 ; Optimizer
 ; EnableThread
