@@ -405,7 +405,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(dir, 1) <> "\" And Right(dir, 1) <> "/"
-      dir = dir + "\"
+      dir = dir + "/"
     EndIf
     If ExamineDirectory(0, dir, "*.*") = 0
       ProcedureReturn
@@ -462,7 +462,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(picked, 1) <> "\" And Right(picked, 1) <> "/"
-      picked = picked + "\"
+      picked = picked + "/"
     EndIf
     Ide_ProjectRoot = picked
     Ide_ProjectVisible = #True
@@ -550,7 +550,7 @@ CompilerIf Defined(Ide_Project, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(picked, 1) <> "\" And Right(picked, 1) <> "/"
-      picked = picked + "\"
+      picked = picked + "/"
     EndIf
     Ide_ProjectRoot = picked
     Ide_ProjectVisible = #True

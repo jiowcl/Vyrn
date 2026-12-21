@@ -14,7 +14,11 @@ CompilerIf Defined(Ide_DevTools, #PB_Constant) = #False
   ; <summary>Reveal the folder that holds vyrnide.ini (portable config dir).</summary>
   Procedure Ide_Dev_OpenConfigFolder()
     Protected dir.s = GetPathPart(Ide_Editor_PrefPath())
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     RunProgram("explorer.exe", dir, dir)
+    CompilerElse
+    RunProgram("xdg-open", dir, dir)
+    CompilerEndIf
     Ide_Ui_SetStatus(Ide_I18n_Pick("Opened IDE config folder", "dev.config_dir_opened"))
   EndProcedure
   
@@ -30,7 +34,11 @@ CompilerIf Defined(Ide_DevTools, #PB_Constant) = #False
         CloseFile(fn)
       EndIf
     EndIf
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     RunProgram("notepad.exe", path, GetPathPart(ProgramFilename()))
+    CompilerElse
+    RunProgram("xdg-open", path, GetPathPart(ProgramFilename()))
+    CompilerEndIf
     Ide_Ui_SetStatus(Ide_I18n_Pick("Opened settings", "dev.settings_opened"))
   EndProcedure
 
@@ -45,7 +53,11 @@ CompilerIf Defined(Ide_DevTools, #PB_Constant) = #False
     If FileSize(folder) < 0
       folder = GetPathPart(ProgramFilename())
     EndIf
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     RunProgram("explorer.exe", folder, GetPathPart(ProgramFilename()))
+    CompilerElse
+    RunProgram("xdg-open", folder, GetPathPart(ProgramFilename()))
+    CompilerEndIf
     Ide_Ui_SetStatus(Ide_I18n_Pick("Opened extensions folder", "dev.ext_opened"))
   EndProcedure
 
@@ -64,7 +76,11 @@ CompilerIf Defined(Ide_DevTools, #PB_Constant) = #False
       MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("No ship output folder saved yet.", "dev.no_ship_out"), #PB_MessageRequester_Info)
       ProcedureReturn
     EndIf
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     RunProgram("explorer.exe", dir, GetPathPart(ProgramFilename()))
+    CompilerElse
+    RunProgram("xdg-open", dir, GetPathPart(ProgramFilename()))
+    CompilerEndIf
     Ide_Ui_SetStatus(Ide_I18n_Pick("Opened ship output", "dev.ship_out_opened"))
   EndProcedure
 

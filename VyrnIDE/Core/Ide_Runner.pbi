@@ -800,9 +800,9 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       ProcedureReturn ""
     EndIf
     If Right(dir, 1) <> "\" And Right(dir, 1) <> "/"
-      dir = dir + "\"
+      dir = dir + "/"
     EndIf
-    dir = dir + "vyrn_ide_run\"
+    dir = dir + "vyrn_ide_run/"
     If FileSize(dir) <> -2
       If CreateDirectory(dir) = 0 And FileSize(dir) <> -2
         ProcedureReturn ""
@@ -1059,10 +1059,10 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       Ide_JobOk = #False
       ProcedureReturn
     EndIf
-    If FileSize(root + "bin\vyrn_miniz.dll") < 0
+    If FileSize(root + "bin/vyrn_miniz.dll") < 0
       Ide_Runner_Enqueue(#Ide_OutKind_Warn, "[warn] ship: bin\vyrn_miniz.dll missing  -  run scripts\\build_vyrn_miniz.ps1 (Windows zlib)")
     EndIf
-    ps1 = root + "scripts\" + Ide_JobShipScript
+    ps1 = root + "scripts/" + Ide_JobShipScript
     If FileSize(ps1) < 0
       Ide_Runner_Enqueue(#Ide_OutKind_Error, "[error] " + Ide_I18n_Fmt1("ship: missing {path}", "out.ship_missing", "{path}", ps1))
       Ide_JobOk = #False
@@ -1093,7 +1093,11 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     Ide_LastShipPsCmd = "powershell.exe " + args
     Ide_Runner_Enqueue(#Ide_OutKind_Info, "[ship] " + Ide_JobShipScript + " " + Ide_JobShipEntry)
     Ide_Runner_Enqueue(#Ide_OutKind_Info, "[ship] out: " + Ide_JobShipOutDir)
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("powershell.exe", args, root, #PB_Program_Open | #PB_Program_Read | #PB_Program_Error | #PB_Program_Hide)
+    CompilerElse
+    prog = RunProgram("pwsh", args, root, #PB_Program_Open | #PB_Program_Read | #PB_Program_Error | #PB_Program_Hide)
+    CompilerEndIf
     If prog = 0
       Ide_RunConfig_EndShipEnv()
       Ide_Runner_Enqueue(#Ide_OutKind_Error, "[error] " + Ide_I18n_Pick("ship: failed to start powershell", "out.ship_ps_fail"))
@@ -1128,7 +1132,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       base = Ide_Runner_ScriptBase(Ide_JobShipEntry)
       exePath = Ide_JobShipOutDir
       If Right(exePath, 1) <> "\" And Right(exePath, 1) <> "/"
-        exePath = exePath + "\"
+        exePath = exePath + "/"
       EndIf
       exePath = exePath + base + ".exe"
       If FileSize(exePath) < 0
@@ -1445,7 +1449,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     Protected dir.s = GetPathPart(ProgramFilename())
     Protected i.i
     For i = 1 To 8
-      If FileSize(dir + "scripts\ship_standalone.ps1") >= 0 And FileSize(dir + "VERSION") >= 0
+      If FileSize(dir + "scripts/ship_standalone.ps1") >= 0 And FileSize(dir + "VERSION") >= 0
         ProcedureReturn dir
       EndIf
       If Len(dir) < 4
@@ -1468,37 +1472,67 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       ProcedureReturn env
     EndIf
     If root <> ""
-      cand = root + "cli\VyrnHost.exe"
+      cand = root + "cli/VyrnHost.exe"
       If FileSize(cand) >= 0
         ProcedureReturn cand
       EndIf
-      cand = root + "bin\VyrnHost.exe"
+      cand = root + "bin/VyrnHost.exe"
       If FileSize(cand) >= 0
         ProcedureReturn cand
       EndIf
-      cand = root + "artifacts\host\VyrnHost.exe"
+      cand = root + "artifacts/host/VyrnHost.exe"
       If FileSize(cand) >= 0
         ProcedureReturn cand
       EndIf
+      CompilerIf #PB_Compiler_OS <> #PB_OS_Windows
+        cand = root + "cli/VyrnHost"
+        If FileSize(cand) >= 0
+          ProcedureReturn cand
+        EndIf
+        cand = root + "bin/VyrnHost"
+        If FileSize(cand) >= 0
+          ProcedureReturn cand
+        EndIf
+        cand = root + "artifacts/host/VyrnHost"
+        If FileSize(cand) >= 0
+          ProcedureReturn cand
+        EndIf
+      CompilerEndIf
     EndIf
     dir = GetPathPart(ProgramFilename())
     cand = dir + "VyrnHost.exe"
     If FileSize(cand) >= 0
       ProcedureReturn cand
     EndIf
+    CompilerIf #PB_Compiler_OS <> #PB_OS_Windows
+      cand = dir + "VyrnHost"
+      If FileSize(cand) >= 0
+        ProcedureReturn cand
+      EndIf
+    CompilerEndIf
     For i = 1 To 12
       If Right(dir, 1) <> "\" And Right(dir, 1) <> "/"
-        dir = dir + "\"
+        dir = dir + "/"
       EndIf
-      cand = dir + "bin\VyrnHost.exe"
+      cand = dir + "bin/VyrnHost.exe"
       If FileSize(cand) >= 0
         ProcedureReturn cand
       EndIf
-      cand = dir + "artifacts\host\VyrnHost.exe"
+      cand = dir + "artifacts/host/VyrnHost.exe"
       If FileSize(cand) >= 0
         ProcedureReturn cand
       EndIf
-      If root <> "" And FileSize(dir + "scripts\ship_standalone.ps1") >= 0
+      CompilerIf #PB_Compiler_OS <> #PB_OS_Windows
+        cand = dir + "bin/VyrnHost"
+        If FileSize(cand) >= 0
+          ProcedureReturn cand
+        EndIf
+        cand = dir + "artifacts/host/VyrnHost"
+        If FileSize(cand) >= 0
+          ProcedureReturn cand
+        EndIf
+      CompilerEndIf
+      If root <> "" And FileSize(dir + "scripts/ship_standalone.ps1") >= 0
         Break
       EndIf
       If Len(dir) < 4
@@ -1524,7 +1558,7 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
       Ide_Ui_OutputAppend("[error] " + Ide_I18n_Pick("ship: cannot find repo root (scripts\\ship_standalone.ps1)", "out.ship_no_root"))
       ProcedureReturn #False
     EndIf
-    ps1 = root + "scripts\" + scriptName
+    ps1 = root + "scripts/" + scriptName
     If FileSize(ps1) < 0
       Ide_Ui_OutputAppend("[error] " + Ide_I18n_Fmt1("ship: missing {path}", "out.ship_missing", "{path}", ps1))
       ProcedureReturn #False
@@ -1536,7 +1570,11 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     EndIf
     Ide_Ui_OutputAppend("[ship] " + scriptName + " " + entryPath)
     Ide_Ui_OutputAppend("[ship] out: " + outDir)
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("powershell.exe", args, root, #PB_Program_Open | #PB_Program_Read | #PB_Program_Error | #PB_Program_Wait | #PB_Program_Hide)
+    CompilerElse
+    prog = RunProgram("pwsh", args, root, #PB_Program_Open | #PB_Program_Read | #PB_Program_Error | #PB_Program_Wait | #PB_Program_Hide)
+    CompilerEndIf
     If prog = 0
       Ide_Ui_OutputAppend("[error] " + Ide_I18n_Pick("ship: failed to start powershell", "out.ship_ps_fail"))
       ProcedureReturn #False
@@ -1572,17 +1610,34 @@ CompilerIf Defined(Ide_Runner, #PB_Constant) = #False
     If FileSize(dir + "Vyrn.exe") >= 0
       ProcedureReturn dir + "Vyrn.exe"
     EndIf
-    If FileSize(dir + "Runtime\Vyrn.exe") >= 0
-      ProcedureReturn dir + "Runtime\Vyrn.exe"
+    If FileSize(dir + "Runtime/Vyrn.exe") >= 0
+      ProcedureReturn dir + "Runtime/Vyrn.exe"
     EndIf
+    CompilerIf #PB_Compiler_OS <> #PB_OS_Windows
+      If FileSize(dir + "Vyrn") >= 0
+        ProcedureReturn dir + "Vyrn"
+      EndIf
+      If FileSize(dir + "Runtime/Vyrn") >= 0
+        ProcedureReturn dir + "Runtime/Vyrn"
+      EndIf
+    CompilerEndIf
     root = Ide_Runner_FindRepoRoot()
     If root <> ""
-      If FileSize(root + "cli\Vyrn.exe") >= 0
-        ProcedureReturn root + "cli\Vyrn.exe"
+      If FileSize(root + "cli/Vyrn.exe") >= 0
+        ProcedureReturn root + "cli/Vyrn.exe"
       EndIf
-      If FileSize(root + "bin\LuaLiteVM_build.exe") >= 0
-        ProcedureReturn root + "bin\LuaLiteVM_build.exe"
+      If FileSize(root + "bin/LuaLiteVM_build.exe") >= 0
+        ProcedureReturn root + "bin/LuaLiteVM_build.exe"
       EndIf
+      CompilerIf #PB_Compiler_OS <> #PB_OS_Windows
+        ; Linux: executables carry no .exe suffix.
+        If FileSize(root + "cli/Vyrn") >= 0
+          ProcedureReturn root + "cli/Vyrn"
+        EndIf
+        If FileSize(root + "bin/LuaLiteVM_build") >= 0
+          ProcedureReturn root + "bin/LuaLiteVM_build"
+        EndIf
+      CompilerEndIf
     EndIf
     ProcedureReturn ""
   EndProcedure

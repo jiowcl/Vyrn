@@ -30,17 +30,17 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     cand = dir + "extensions"
     If ExamineDirectory(1, cand, "*.ps1")
       FinishDirectory(1)
-      ProcedureReturn cand + "\"
+      ProcedureReturn cand + "/"
     EndIf
     root = Ide_Runner_FindRepoRoot()
     If root <> ""
-      cand = root + "ide\extensions"
+      cand = root + "ide/extensions"
       If ExamineDirectory(1, cand, "*.ps1")
         FinishDirectory(1)
-        ProcedureReturn cand + "\"
+        ProcedureReturn cand + "/"
       EndIf
     EndIf
-    ProcedureReturn dir + "extensions\"
+    ProcedureReturn dir + "extensions/"
   EndProcedure
 
   ; <summary>
@@ -52,11 +52,11 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     Ide_CustomCount = 0
     ini = GetPathPart(ProgramFilename()) + "tools.ini"
     If FileSize(ini) < 0
-      ini = Ide_Extensions_Folder() + "..\tools.ini"
+      ini = Ide_Extensions_Folder() + "../tools.ini"
       If FileSize(ini) < 0
         root = Ide_Runner_FindRepoRoot()
         If root <> ""
-          ini = root + "ide\tools.ini"
+          ini = root + "ide/tools.ini"
         EndIf
       EndIf
     EndIf
@@ -138,7 +138,11 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     cmd = ReplaceString(cmd, "{dir}", GetPathPart(file))
     Ide_Dev_SetExtensionEnv()
     Ide_Ui_OutputAppend(Ide_I18n_Pick("[tool] ", "out.tool_prefix") + Ide_CustomLabel(idx), #Ide_OutColor_Info)
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("cmd.exe", "/c " + cmd, GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerElse
+    prog = RunProgram("sh", "-c " + Chr(34) + cmd + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerEndIf
     If prog = 0
       Ide_Ui_OutputAppend("[error] " + Ide_I18n_Pick("custom tool failed to start", "ext.custom_fail"))
       ProcedureReturn
@@ -219,7 +223,11 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     args = "-NoProfile -ExecutionPolicy Bypass -File " + q + Ide_ExtPath(idx) + q
     Ide_Dev_SetExtensionEnv()
     Ide_Ui_OutputAppend("[ext] " + Ide_ExtCaption(idx), #Ide_OutColor_Info)
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("powershell.exe", args, cwd, #PB_Program_Open | #PB_Program_Read | #PB_Program_Error | #PB_Program_Wait | #PB_Program_Hide)
+    CompilerElse
+    prog = RunProgram("pwsh", args, cwd, #PB_Program_Open | #PB_Program_Read | #PB_Program_Error | #PB_Program_Wait | #PB_Program_Hide)
+    CompilerEndIf
     If prog = 0
       Ide_Ui_OutputAppend("[error] " + Ide_I18n_Pick("extension: failed to start", "ext.fail"))
       ProcedureReturn
@@ -254,7 +262,11 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     EndIf
     SetEnvironmentVariable("VYRN_IDE_SAVED_FILE", path)
     Ide_Dev_SetExtensionEnv()
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerElse
+    prog = RunProgram("pwsh", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerEndIf
     If prog
       While AvailableProgramOutput(prog)
         line = ReadProgramString(prog)
@@ -278,7 +290,11 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     EndIf
     SetEnvironmentVariable("VYRN_IDE_CHECK_OK", Str(Bool(ok <> 0)))
     Ide_Dev_SetExtensionEnv()
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerElse
+    prog = RunProgram("pwsh", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerEndIf
     If prog
       While AvailableProgramOutput(prog)
         line = ReadProgramString(prog)
@@ -302,7 +318,11 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     EndIf
     SetEnvironmentVariable("VYRN_IDE_SHIP_OK", Str(Bool(ok <> 0)))
     Ide_Dev_SetExtensionEnv()
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerElse
+    prog = RunProgram("pwsh", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerEndIf
     If prog
       While AvailableProgramOutput(prog)
         line = ReadProgramString(prog)
@@ -330,7 +350,11 @@ CompilerIf Defined(Ide_Extensions, #PB_Constant) = #False
     SetEnvironmentVariable("VYRN_IDE_RUN_OK", Str(ok))
     SetEnvironmentVariable("VYRN_IDE_RUN_EXIT", Str(Bool(ok = 0)))
     Ide_Dev_SetExtensionEnv()
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     prog = RunProgram("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerElse
+    prog = RunProgram("pwsh", "-NoProfile -ExecutionPolicy Bypass -File " + Chr(34) + hook + Chr(34), GetPathPart(ProgramFilename()), #PB_Program_Open | #PB_Program_Read | #PB_Program_Hide | #PB_Program_Wait)
+    CompilerEndIf
     If prog
       While AvailableProgramOutput(prog)
         line = ReadProgramString(prog)

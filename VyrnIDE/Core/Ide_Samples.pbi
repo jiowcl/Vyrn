@@ -67,21 +67,21 @@ CompilerIf Defined(Ide_Samples, #PB_Constant) = #False
     If root = ""
       ProcedureReturn
     EndIf
-    Ide_Samples_Register("hello.vyrn", root + "\hello.vyrn")
-    Ide_Samples_Register("demo.vyrn", root + "\demo.vyrn")
-    Ide_Samples_Register("showcase\\json", root + "\showcase\json.vyrn")
-    Ide_Samples_Register("showcase\\http", root + "\showcase\http.vyrn")
-    Ide_Samples_Register("showcase\\coroutines", root + "\showcase\coroutines.vyrn")
-    Ide_Samples_Register("lib\\ta_demo", root + "\ta_demo.vyrn")
-    Ide_Samples_Register("lib\\backtest_demo", root + "\backtest_demo.vyrn")
-    apiDir = root + "\api"
+    Ide_Samples_Register("hello.vyrn", root + "/hello.vyrn")
+    Ide_Samples_Register("demo.vyrn", root + "/demo.vyrn")
+    Ide_Samples_Register("showcase\\json", root + "/showcase/json.vyrn")
+    Ide_Samples_Register("showcase\\http", root + "/showcase/http.vyrn")
+    Ide_Samples_Register("showcase\\coroutines", root + "/showcase/coroutines.vyrn")
+    Ide_Samples_Register("lib\\ta_demo", root + "/ta_demo.vyrn")
+    Ide_Samples_Register("lib\\backtest_demo", root + "/backtest_demo.vyrn")
+    apiDir = root + "/api"
     If ExamineDirectory(0, apiDir, "*.vyrn")
       While NextDirectoryEntry(0)
         If DirectoryEntryType(0) <> #PB_DirectoryEntry_File
           Continue
         EndIf
         name = DirectoryEntryName(0)
-        Ide_Samples_Register("api\\" + name, apiDir + "\" + name)
+        Ide_Samples_Register("api\\" + name, apiDir + "/" + name)
         If Ide_SampleCount >= #Ide_SampleMax
           Break
         EndIf

@@ -58,11 +58,11 @@ CompilerIf Defined(Ide_Highlight, #PB_Constant) = #False
     If FileSize(candidates) >= 0
       ProcedureReturn candidates
     EndIf
-    candidates = dir + "..\" + fileName
+    candidates = dir + "../" + fileName
     If FileSize(candidates) >= 0
       ProcedureReturn candidates
     EndIf
-    candidates = dir + "..\..\ide\" + fileName
+    candidates = dir + "../../ide/" + fileName
     If FileSize(candidates) >= 0
       ProcedureReturn candidates
     EndIf

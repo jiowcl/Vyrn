@@ -56,7 +56,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn #False
     EndIf
     For i = 0 To Ide_GitDirtyCount - 1
-      If LCase(Ide_GitDirtyPath(i)) = LCase(fullPath)
+      If Ide_Path_CompareKey(Ide_GitDirtyPath(i)) = Ide_Path_CompareKey(fullPath)
         ProcedureReturn #True
       EndIf
     Next
@@ -68,12 +68,12 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   ; </summary>
   ; <param name="absPath">string</param>
   Procedure Ide_Git_AddDirtyPath(absPath.s, st.s = "  ")
-    Protected i.i, low.s = LCase(absPath)
+    Protected i.i, low.s = Ide_Path_CompareKey(absPath)
     If absPath = "" Or Ide_GitDirtyCount >= #Ide_GitDirtyMax
       ProcedureReturn
     EndIf
     For i = 0 To Ide_GitDirtyCount - 1
-      If LCase(Ide_GitDirtyPath(i)) = low
+      If Ide_Path_CompareKey(Ide_GitDirtyPath(i)) = low
         ProcedureReturn
       EndIf
     Next
@@ -102,12 +102,12 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
   ; <param name="absPath">string</param>
   ; <param name="st">string</param>
   Procedure Ide_Git_AddJobDirtyPath(absPath.s, st.s = "  ")
-    Protected i.i, low.s = LCase(absPath)
+    Protected i.i, low.s = Ide_Path_CompareKey(absPath)
     If absPath = "" Or Ide_JobGitDirtyCount >= #Ide_GitDirtyMax
       ProcedureReturn
     EndIf
     For i = 0 To Ide_JobGitDirtyCount - 1
-      If LCase(Ide_JobGitDirtyPath(i)) = low
+      If Ide_Path_CompareKey(Ide_JobGitDirtyPath(i)) = low
         ProcedureReturn
       EndIf
     Next
@@ -143,7 +143,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
-      repo = repo + "\"
+      repo = repo + "/"
     EndIf
     While pos <= n
       rec = ""
@@ -164,7 +164,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       If arrow > 0
         path = Trim(Mid(path, arrow + 4))
       EndIf
-      path = ReplaceString(path, "/", "\")
+      CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+        path = ReplaceString(path, "/", "\")
+      CompilerElse
+        path = ReplaceString(path, "\", "/")
+      CompilerEndIf
       If Len(path) > 1 And Mid(path, 2, 1) <> ":"
         path = repo + path
       EndIf
@@ -184,7 +188,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
-      repo = repo + "\"
+      repo = repo + "/"
     EndIf
     raw = ReplaceString(raw, Chr(13), "")
     n = CountString(raw, Chr(10)) + 1
@@ -199,7 +203,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       If arrow > 0
         path = Trim(Mid(path, arrow + 4))
       EndIf
-      path = ReplaceString(path, "/", "\")
+      CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+        path = ReplaceString(path, "/", "\")
+      CompilerElse
+        path = ReplaceString(path, "\", "/")
+      CompilerEndIf
       If Len(path) > 1 And Mid(path, 2, 1) <> ":"
         path = repo + path
       EndIf
@@ -219,7 +227,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
-      repo = repo + "\"
+      repo = repo + "/"
     EndIf
     raw = ReplaceString(raw, Chr(13), "")
     n = CountString(raw, Chr(10)) + 1
@@ -234,7 +242,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       If arrow > 0
         path = Trim(Mid(path, arrow + 4))
       EndIf
-      path = ReplaceString(path, "/", "\")
+      CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+        path = ReplaceString(path, "/", "\")
+      CompilerElse
+        path = ReplaceString(path, "\", "/")
+      CompilerEndIf
       If Len(path) > 1 And Mid(path, 2, 1) <> ":"
         path = repo + path
       EndIf
@@ -256,7 +268,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
-      repo = repo + "\"
+      repo = repo + "/"
     EndIf
     sb = ReplaceString(sb, Chr(13), "")
     n = CountString(sb, Chr(10)) + 1
@@ -275,7 +287,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       If arrow > 0
         path = Trim(Mid(path, arrow + 4))
       EndIf
-      path = ReplaceString(path, "/", "\")
+      CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+        path = ReplaceString(path, "/", "\")
+      CompilerElse
+        path = ReplaceString(path, "\", "/")
+      CompilerEndIf
       If Len(path) > 1 And Mid(path, 2, 1) <> ":"
         path = repo + path
       EndIf
@@ -297,7 +313,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
-      repo = repo + "\"
+      repo = repo + "/"
     EndIf
     sb = ReplaceString(sb, Chr(13), "")
     n = CountString(sb, Chr(10)) + 1
@@ -316,7 +332,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       If arrow > 0
         path = Trim(Mid(path, arrow + 4))
       EndIf
-      path = ReplaceString(path, "/", "\")
+      CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+        path = ReplaceString(path, "/", "\")
+      CompilerElse
+        path = ReplaceString(path, "\", "/")
+      CompilerEndIf
       If Len(path) > 1 And Mid(path, 2, 1) <> ":"
         path = repo + path
       EndIf
@@ -338,11 +358,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       dir = Left(dir, Len(dir) - 1)
     EndIf
     For i = 0 To 32
-      If FileSize(dir + "\.git") >= 0
+      If FileSize(dir + "/.git") >= 0
         found = #True
         Break
       EndIf
-      If ExamineDirectory(0, dir + "\.git", "*")
+      If ExamineDirectory(0, dir + "/.git", "*")
         found = #True
         FinishDirectory(0)
         Break
@@ -351,7 +371,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
         Break
       EndIf
       dir = GetPathPart(dir)
-      If dir = "" Or dir = Left(dir, 2) + "\"
+      If dir = "" Or dir = Left(dir, 2) + "\" Or dir = "/" Or dir = Left(dir, 2) + "/"
         Break
       EndIf
     Next
@@ -359,7 +379,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn ""
     EndIf
     If Right(dir, 1) <> "\" And Right(dir, 1) <> "/"
-      dir + "\"
+      dir + "/"
     EndIf
     ProcedureReturn dir
   EndProcedure
@@ -654,7 +674,11 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("No git repository for this workspace.", "git.no_repo"), #PB_MessageRequester_Info)
       ProcedureReturn
     EndIf
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     RunProgram("explorer.exe", Ide_GitRepoRoot, GetPathPart(ProgramFilename()))
+    CompilerElse
+    RunProgram("xdg-open", Ide_GitRepoRoot, GetPathPart(ProgramFilename()))
+    CompilerEndIf
     Ide_Ui_SetStatus(Ide_I18n_Fmt1("Opened {dir}", "status.opened_dir", "{dir}", Ide_GitRepoRoot))
   EndProcedure
 
@@ -708,11 +732,15 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn absPath
     EndIf
     If Right(repo, 1) <> "\" And Right(repo, 1) <> "/"
-      repo + "\"
+      repo + "/"
     EndIf
-    If Len(absPath) >= Len(repo) And LCase(Left(absPath, Len(repo))) = LCase(repo)
+    If Len(absPath) >= Len(repo) And Ide_Path_CompareKey(Left(absPath, Len(repo))) = Ide_Path_CompareKey(repo)
       rel = Mid(absPath, Len(repo) + 1)
-      rel = ReplaceString(rel, "/", "\")
+      CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+        rel = ReplaceString(rel, "/", "\")
+      CompilerElse
+        rel = ReplaceString(rel, "\", "/")
+      CompilerEndIf
       ProcedureReturn rel
     EndIf
     ProcedureReturn absPath
@@ -737,7 +765,7 @@ CompilerIf Defined(Ide_Git, #PB_Constant) = #False
       ProcedureReturn
     EndIf
     rel = Ide_Git_RelPathFromRepo(path)
-    If rel = path And LCase(Left(path, Len(Ide_GitRepoRoot))) <> LCase(Ide_GitRepoRoot)
+    If rel = path And Ide_Path_CompareKey(Left(path, Len(Ide_GitRepoRoot))) <> Ide_Path_CompareKey(Ide_GitRepoRoot)
       MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("File is outside the git repository.", "git.add_outside_repo"), #PB_MessageRequester_Info)
       ProcedureReturn
     EndIf

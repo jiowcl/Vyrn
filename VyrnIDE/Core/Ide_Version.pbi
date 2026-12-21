@@ -74,7 +74,7 @@ CompilerIf Defined(Ide_Version, #PB_Constant) = #False
     EndIf
     root = Ide_Runner_FindRepoRoot()
     If root <> ""
-      line = Ide_App_ReadVersionFile(root + "ide\VERSION")
+      line = Ide_App_ReadVersionFile(root + "ide/VERSION")
       If line <> ""
         ProcedureReturn line
       EndIf

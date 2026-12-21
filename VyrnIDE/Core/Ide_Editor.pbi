@@ -555,6 +555,19 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
   EndProcedure
 
   ; <summary>
+  ; Path comparison key: '\' and '/' are the same separator; case-insensitive on Windows, case-sensitive elsewhere.
+  ; </summary>
+  ; <param name="path">string</param>
+  ; <returns>string</returns>
+  Procedure.s Ide_Path_CompareKey(path.s)
+    Protected k.s = ReplaceString(path, "\", "/")
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
+      k = LCase(k)
+    CompilerEndIf
+    ProcedureReturn k
+  EndProcedure
+
+  ; <summary>
   ; Find a tab whose path matches (case-insensitive).
   ; </summary>
   ; <param name="path">Absolute or relative file path.</param>
@@ -567,7 +580,7 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
     EndIf
     
     For i = 0 To Ide_TabCount - 1
-      If LCase(Ide_Tabs(i)\path) = LCase(path)
+      If Ide_Path_CompareKey(Ide_Tabs(i)\path) = Ide_Path_CompareKey(path)
         ProcedureReturn i
       EndIf
     Next
@@ -706,7 +719,11 @@ CompilerIf Defined(Ide_Editor, #PB_Constant) = #False
       MessageRequester(Ide_I18n_AppTitle(), Ide_I18n_Pick("No file on disk.", "reveal.none"), #PB_MessageRequester_Info)
       ProcedureReturn
     EndIf
+    CompilerIf #PB_Compiler_OS = #PB_OS_Windows
     RunProgram("explorer.exe", "/select," + Chr(34) + p + Chr(34), GetPathPart(p), #PB_Program_Hide | #PB_Program_Wait)
+    CompilerElse
+    RunProgram("xdg-open", GetPathPart(p), GetPathPart(p))
+    CompilerEndIf
   EndProcedure
 
   ; <summary>

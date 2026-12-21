@@ -3339,7 +3339,11 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
     Select menuId
       Case #POP_STATUS_SHIP_OPEN
         If Ide_StatusShipDir <> ""
+          CompilerIf #PB_Compiler_OS = #PB_OS_Windows
           RunProgram("explorer.exe", Ide_StatusShipDir, GetPathPart(ProgramFilename()))
+          CompilerElse
+          RunProgram("xdg-open", Ide_StatusShipDir, GetPathPart(ProgramFilename()))
+          CompilerEndIf
           Ide_Ui_SetStatus(Ide_I18n_Fmt1("Opened {dir}", "status.opened_dir", "{dir}", Ide_StatusShipDir))
         EndIf
       Case #POP_STATUS_SHIP_COPY
@@ -3390,7 +3394,11 @@ CompilerIf Defined(Ide_Ui, #PB_Constant) = #False
           dir = GetTemporaryDirectory()
         EndIf
         If dir <> ""
+          CompilerIf #PB_Compiler_OS = #PB_OS_Windows
           RunProgram("explorer.exe", dir, GetPathPart(ProgramFilename()))
+          CompilerElse
+          RunProgram("xdg-open", dir, GetPathPart(ProgramFilename()))
+          CompilerEndIf
           Ide_Ui_SetStatus(Ide_I18n_Fmt1("Opened {dir}", "status.opened_dir", "{dir}", dir))
         EndIf
     EndSelect

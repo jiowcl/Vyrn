@@ -52,7 +52,7 @@ CompilerIf Defined(Ide_RunConfig, #PB_Constant) = #False
       ProcedureReturn ""
     EndIf
     If Right(r, 1) <> "\" And Right(r, 1) <> "/"
-      r = r + "\"
+      r = r + "/"
     EndIf
     ProcedureReturn r + "vyrnide.project.ini"
   EndProcedure
@@ -151,7 +151,7 @@ CompilerIf Defined(Ide_RunConfig, #PB_Constant) = #False
       EndIf
       If p <> ""
         If Right(p, 1) <> "\" And Right(p, 1) <> "/"
-          p = p + "\"
+          p = p + "/"
         EndIf
         If pathExtra <> ""
           pathExtra = p + ";" + pathExtra
