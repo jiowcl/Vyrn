@@ -1,0 +1,7 @@
+-- vyrn: 12
+-- keep this line comment
+let n = 1 -- trailing
+--[[
+block stays
+]]
+print(n)

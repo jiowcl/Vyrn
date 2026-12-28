@@ -1,0 +1,5 @@
+-- vyrn: 12
+let a = 1 + 2 * 3
+let b = a == 4 or a ~= 0
+let c = -a
+print(a, b, c)

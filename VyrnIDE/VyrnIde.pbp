@@ -8,7 +8,7 @@
   <section name="data">
     <explorer view="C:\ProgramData\PureBasic\Examples\" pattern="0"/>
     <log show="1"/>
-    <lastopen date="2026-12-21 20:04" user="Fred" host="DESKTOP-AMI620D"/>
+    <lastopen date="2026-12-28 18:26" user="Fred" host="DESKTOP-AMI620D"/>
   </section>
   <section name="files">
     <file name="Core\Ide_Ui.pbi">

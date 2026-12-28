@@ -1,0 +1,10 @@
+-- vyrn: 12
+def foo(n)
+    if n <= 1 then
+        return n
+    else
+        return foo(n - 1)
+    end
+end
+let x = foo(3)
+print(x)

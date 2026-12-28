@@ -1,0 +1,4 @@
+type function
+kind number
+nonneg true
+mono true

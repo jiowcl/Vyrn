@@ -320,6 +320,13 @@ Capability-gated argv spawn. See [Builtins.md](Builtins.md#process). Process cre
 
 `io.read_bytes(n [, file])` and `file:read_bytes(n)` are the unambiguous sized reads. `n` is always the count; a bare number is never a handle. Prefer these over `io.read_chunk` when the size is a number. A numeric first argument to `io.read_chunk` is still a handle (disambiguation is deferred to 2.0). libvyrnrt reads raw bytes; the PB VM uses `ReadCharacter` (a NUL character stops the chunk). Vyrn strings cannot hold a NUL.  
 
+### Loop Timers + Event Loop Windows/Linux (1.8.3)
+
+- **Stdlib:** new `loop` library on both official runtimes (PB VM and libvyrnrt / Ship Compile): `loop.after(ms, fn)`, `loop.every(ms, fn)`, `loop.cancel(id)`, `loop.run([opts])`, `loop.stop()`, `loop.pending()` (builtin IDs -379 to -384; `#BUILTIN_ID_LAST` is now -384). Single-threaded; callbacks run on the VM thread as `fn(id)`. Deterministic order: due time, then creation order; due times are logical (timers created in a callback count from that callback's due time; repeating timers are fixed-rate). `loop.run` returns when no timer remains, on `loop.stop()`, or after `opts.timeout_ms` (timers due after the deadline do not fire). Callback errors propagate out of `loop.run`; it is not re-entrant. The name `loop` was chosen because the existing global `timer` is a function (`timer()` → elapsed ms) and cannot also be a table without breaking scripts.  
+- **Platform:** monotonic clocks (`QueryPerformanceCounter` on Windows, `clock_gettime(CLOCK_MONOTONIC)` on Linux); waits use `Sleep` (Windows, default ~15.6 ms timer resolution, no `timeBeginPeriod`) and `nanosleep` (Linux). Only wake-up precision differs.  
+- **Runtime detail:** the PB bootstrap allocates one more library table (`loop`); libvyrnrt pads to 19 bootstrap tables so user table ids stay aligned. Timer callbacks are GC roots on both runtimes.  
+- **Tests / examples:** `@compile-safe` fixtures `loop_timers_cs` and `loop_raise_cs` (ordering and counts only, no exact-millisecond assertions) in `run_tests`, `compile_suite`, and `ship_smoke`; `examples/vyrn/loop_scheduler.vyrn` with a golden.  
+
 ## Added in v0.1.1  
 
 | Feature | Syntax | Notes |

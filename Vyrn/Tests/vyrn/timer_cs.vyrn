@@ -1,0 +1,9 @@
+-- @compile-safe
+-- vyrn: 12
+-- timer (builtin -172) must be bound on libvyrnrt / Ship Compile.
+print("type", type(timer))
+print("kind", type(timer()))
+print("nonneg", timer() >= 0)
+let a = timer()
+let b = timer()
+print("mono", b >= a)
